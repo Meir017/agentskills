@@ -271,6 +271,12 @@ function checkFocusOverlay(html) {
   if (!/id=["']focus-overlay["']/i.test(html) && !/class=["'][^"']*\bfocus-overlay\b/i.test(html)) {
     return ['Mermaid diagrams found but no focus overlay element detected (expected id="focus-overlay" or class="focus-overlay")'];
   }
+  if (!/id=["']focus-canvas["']/i.test(html)) {
+    return ['Focus overlay found but missing focus-canvas element (expected id="focus-canvas" for fullscreen zoom/pan)'];
+  }
+  if (!/focus-toolbar/i.test(html)) {
+    return ['Focus overlay found but missing .focus-toolbar with zoom controls (+/−/fit/close)'];
+  }
   return [];
 }
 
