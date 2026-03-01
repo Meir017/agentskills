@@ -683,6 +683,72 @@ details.ve-collapsible .ve-collapsible__body {
   .pipeline { flex-wrap: wrap; gap: 6px; }
   .pipeline-arrow { display: none; }
 }
+
+
+/* -- Zoom controls -- */
+.arch-section-wrap {
+  position: relative;
+}
+.zoom-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  z-index: 10;
+}
+.zoom-btn {
+  width: 28px; height: 28px;
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  color: var(--text-dim);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.zoom-btn:hover { background: var(--accent-dim); color: var(--accent); }
+
+/* -- Focus / fullscreen overlay with zoom + pan -- */
+.focus-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--bg); display: none;
+}
+.focus-overlay.active { display: block; }
+.focus-canvas {
+  position: absolute; inset: 0; bottom: 48px;
+  overflow: hidden; cursor: grab;
+}
+.focus-canvas.is-dragging { cursor: grabbing; }
+.focus-canvas > .focus-inner {
+  position: absolute; left: 0; top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  min-width: max-content;
+}
+.focus-toolbar {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 48px; display: flex; align-items: center;
+  justify-content: center; gap: 6px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.focus-toolbar button {
+  background: var(--surface-elevated); color: var(--text);
+  border: 1px solid var(--border-bright); border-radius: 4px; width: 32px; height: 32px;
+  font-size: 18px; cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+  transition: background .15s, color .15s;
+}
+.focus-toolbar button:hover { background: var(--accent-dim); color: var(--accent); }
+.focus-zoom-label {
+  font-size: 13px; color: var(--text-dim);
+  min-width: 48px; text-align: center;
+  font-family: var(--font-mono, monospace);
+}
 </style>
 </head>
 <body>
@@ -752,6 +818,12 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 2 — ARCHITECTURE ============ -->
     <div id="s2" class="sec-head ve-animate" style="--i:5"><span class="num">2</span> Architecture</div>
 
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s2')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
     <div class="ve-card ve-card--accent ve-animate" style="--i:6">
       <div class="ve-card__label"><span class="dot"></span> Component Layers</div>
       <p style="font-size:13px; color:var(--text-dim); margin-bottom:16px;">
@@ -790,7 +862,13 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 3 — DATA PIPELINE ============ -->
     <div id="s3" class="sec-head ve-animate" style="--i:7"><span class="num">3</span> Data Pipeline</div>
 
-    <div class="ve-card ve-card--green ve-animate" style="--i:8">
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s3')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--greenve-animate" style="--i:8">
       <div class="ve-card__label"><span class="dot"></span> Update &amp; Processing Flow</div>
       <div class="ve-legend" style="margin-bottom:14px">
         <div class="ve-legend-item"><div class="ve-legend-swatch" style="background:var(--domain-3-dim);border:1px solid var(--domain-3)"></div>Data Source</div>
@@ -851,7 +929,13 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 4 — FEED SYSTEM ============ -->
     <div id="s4" class="sec-head ve-animate" style="--i:11"><span class="num">4</span> Feed System</div>
 
-    <div class="ve-card ve-card--domain-1 ve-animate" style="--i:12">
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s4')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--domain-1ve-animate" style="--i:12">
       <div class="ve-card__label"><span class="dot"></span> Feed Types &amp; Factories</div>
       <p style="font-size:13px; color:var(--text-dim); margin-bottom:14px;">
         Each TI feed type (DNS, IP) has a dedicated factory extending <code>TiFeedFactoryBase&lt;TKey, TIndicator, TObservation&gt;</code>,
@@ -885,7 +969,13 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 5 — DATA SOURCES ============ -->
     <div id="s5" class="sec-head ve-animate" style="--i:14"><span class="num">5</span> Data Sources</div>
 
-    <div class="ve-card ve-card--domain-3 ve-animate" style="--i:15">
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s5')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--domain-3ve-animate" style="--i:15">
       <div class="ve-card__label"><span class="dot"></span> Data Fetcher Architecture</div>
       <div class="ve-inner-grid">
         <div class="ve-inner-card" style="border-left: 3px solid var(--domain-3);">
@@ -946,7 +1036,13 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 6 — ONECYBER BRIDGE ============ -->
     <div id="s6" class="sec-head ve-animate" style="--i:17"><span class="num">6</span> OneCyber Bridge</div>
 
-    <div class="ve-card ve-card--domain-4 ve-animate" style="--i:18">
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s6')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--domain-4ve-animate" style="--i:18">
       <div class="ve-card__label"><span class="dot"></span> Observation Store Integration</div>
       <p style="font-size:13px; color:var(--text-dim); margin-bottom:14px;">
         The OneCyber bridge adapts TI data for the <code>Microsoft.Cyber.ObservationDetection.Core</code> engine.
@@ -995,7 +1091,13 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 7 — DI REGISTRATION ============ -->
     <div id="s7" class="sec-head ve-animate" style="--i:20"><span class="num">7</span> DI Registration</div>
 
-    <div class="ve-card ve-card--accent ve-animate" style="--i:21">
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s7')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--accentve-animate" style="--i:21">
       <div class="ve-card__label"><span class="dot"></span> Service Registration Flow</div>
       <p style="font-size:13px; color:var(--text-dim); margin-bottom:14px;">
         <a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Ti/ServiceCollectionExtensions.cs" class="ve-file-link">ServiceCollectionExtensions.AddTi()</a>
@@ -1043,7 +1145,13 @@ details.ve-collapsible .ve-collapsible__body {
     <!-- ============ SECTION 8 — TELEMETRY ============ -->
     <div id="s8" class="sec-head ve-animate" style="--i:22"><span class="num">8</span> Telemetry</div>
 
-    <div class="ve-card ve-card--domain-5 ve-animate" style="--i:23">
+    <div class="arch-section-wrap" style="position:relative">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="openFocus('s8')" title="Fullscreen">&#9974;</button>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--domain-5ve-animate" style="--i:23">
       <div class="ve-card__label"><span class="dot"></span> Metrics &amp; Instrumentation</div>
       <p style="font-size:13px; color:var(--text-dim); margin-bottom:14px;">
         All metrics are submitted via <code>ITiMetricSubmitter</code>, created per feed type by <code>CachedTiMetricSubmitterFactory</code>.
@@ -1274,6 +1382,137 @@ details.ve-collapsible .ve-collapsible__body {
   });
 })();
 </script>
+
+
+<!-- Focus overlay -->
+<script>
+var _focus = { scale: 1, x: 0, y: 0 };
+var _focusDrag = { active: false, sx: 0, sy: 0 };
+
+function _focusApply() {
+  var inner = document.getElementById('focus-canvas').querySelector('.focus-inner');
+  if (!inner) return;
+  inner.style.transform = 'translate(' + _focus.x + 'px,' + _focus.y + 'px) scale(' + _focus.scale + ')';
+  document.getElementById('focus-zoom-label').textContent = Math.round(_focus.scale * 100) + '%';
+}
+
+function _contentNaturalSize() {
+  var inner = document.getElementById('focus-canvas').querySelector('.focus-inner');
+  if (!inner) return { w: 800, h: 600 };
+  var prev = inner.style.transform;
+  inner.style.transform = 'none';
+  var w = inner.scrollWidth || 800;
+  var h = inner.scrollHeight || 600;
+  inner.style.transform = prev;
+  return { w: w, h: h };
+}
+
+function focusFit() {
+  var canvas = document.getElementById('focus-canvas');
+  var sz = _contentNaturalSize();
+  var pad = 60;
+  var s = Math.min((canvas.clientWidth - pad) / sz.w, (canvas.clientHeight - pad) / sz.h, 3);
+  _focus.scale = s;
+  _focus.x = (canvas.clientWidth - sz.w * s) / 2;
+  _focus.y = (canvas.clientHeight - sz.h * s) / 2;
+  _focusApply();
+}
+
+function focusZoomBy(factor) {
+  var canvas = document.getElementById('focus-canvas');
+  var cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
+  var ns = Math.min(Math.max(_focus.scale * factor, 0.05), 20);
+  var r = ns / _focus.scale;
+  _focus.x = cx - r * (cx - _focus.x);
+  _focus.y = cy - r * (cy - _focus.y);
+  _focus.scale = ns;
+  _focusApply();
+}
+
+function openFocus(sectionId) {
+  var section = document.getElementById(sectionId);
+  if (!section) return;
+  var canvas = document.getElementById('focus-canvas');
+  canvas.innerHTML = '';
+  var wrapper = document.createElement('div');
+  wrapper.className = 'focus-inner';
+  wrapper.style.padding = '40px';
+  wrapper.style.background = 'var(--bg)';
+  var el = section.nextElementSibling;
+  while (el && !el.classList.contains('sec-head')) {
+    if (!el.classList.contains('arch-section-wrap')) {
+      wrapper.appendChild(el.cloneNode(true));
+    }
+    el = el.nextElementSibling;
+  }
+  canvas.appendChild(wrapper);
+  document.getElementById('focus-overlay').classList.add('active');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(function() { focusFit(); });
+}
+
+function closeFocus() {
+  var overlay = document.getElementById('focus-overlay');
+  if (overlay) overlay.classList.remove('active');
+  var canvas = document.getElementById('focus-canvas');
+  if (canvas) canvas.innerHTML = '';
+  document.body.style.overflow = '';
+  _focus = { scale: 1, x: 0, y: 0 };
+}
+
+(function() {
+  var canvas = document.getElementById('focus-canvas');
+  if (!canvas) return;
+  canvas.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    _focusDrag = { active: true, sx: e.clientX - _focus.x, sy: e.clientY - _focus.y };
+    canvas.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (!_focusDrag.active) return;
+    _focus.x = e.clientX - _focusDrag.sx;
+    _focus.y = e.clientY - _focusDrag.sy;
+    _focusApply();
+  });
+  window.addEventListener('mouseup', function() {
+    _focusDrag.active = false;
+    var c = document.getElementById('focus-canvas');
+    if (c) c.classList.remove('is-dragging');
+  });
+  canvas.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var rect = canvas.getBoundingClientRect();
+    var mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    var f = e.deltaY < 0 ? 1.12 : 0.88;
+    var ns = Math.min(Math.max(_focus.scale * f, 0.05), 20);
+    var r = ns / _focus.scale;
+    _focus.x = mx - r * (mx - _focus.x);
+    _focus.y = my - r * (my - _focus.y);
+    _focus.scale = ns;
+    _focusApply();
+  }, { passive: false });
+})();
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeFocus();
+});
+
+var _foEl = document.getElementById('focus-overlay');
+if (_foEl) _foEl.addEventListener('click', function(e) {
+  if (e.target === this) closeFocus();
+});
+</script>
+<div class="focus-overlay" id="focus-overlay">
+  <div class="focus-canvas" id="focus-canvas"></div>
+  <div class="focus-toolbar">
+    <button onclick="focusZoomBy(1.3)" title="Zoom in">+</button>
+    <button onclick="focusZoomBy(0.7)" title="Zoom out">&minus;</button>
+    <span class="focus-zoom-label" id="focus-zoom-label">100%</span>
+    <button onclick="focusFit()" title="Fit to screen">&#8634;</button>
+    <button onclick="closeFocus()" title="Close (Esc)">&times;</button>
+  </div>
+</div>
 
 </body>
 </html>
