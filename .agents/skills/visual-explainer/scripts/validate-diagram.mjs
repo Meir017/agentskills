@@ -268,16 +268,36 @@ function checkFocusOverlay(html) {
   const hasMermaid = /<pre[^>]*class=["'][^"']*\bmermaid\b/i.test(html);
   if (!hasMermaid) return [];
 
+  const issues = [];
+
   if (!/id=["']focus-overlay["']/i.test(html) && !/class=["'][^"']*\bfocus-overlay\b/i.test(html)) {
-    return ['Mermaid diagrams found but no focus overlay element detected (expected id="focus-overlay" or class="focus-overlay")'];
+    issues.push('Mermaid diagrams found but no focus overlay element detected (expected id="focus-overlay" or class="focus-overlay")');
+    return issues;
   }
   if (!/id=["']focus-canvas["']/i.test(html)) {
-    return ['Focus overlay found but missing focus-canvas element (expected id="focus-canvas" for fullscreen zoom/pan)'];
+    issues.push('Focus overlay found but missing focus-canvas element (expected id="focus-canvas" for fullscreen zoom/pan)');
   }
   if (!/focus-toolbar/i.test(html)) {
-    return ['Focus overlay found but missing .focus-toolbar with zoom controls (+/−/fit/close)'];
+    issues.push('Focus overlay found but missing .focus-toolbar with zoom controls (+/−/fit/close)');
   }
-  return [];
+
+  // Check for known bad CSS patterns that cause layout bugs
+  if (/\.focus-canvas\s*\{[^}]*width:\s*100%/i.test(html)) {
+    issues.push('focus-canvas uses width:100% — must use "position:absolute; inset:0; bottom:48px" to leave room for toolbar');
+  }
+  if (/\.focus-toolbar\s*\{[^}]*[^-]top:\s*\d+px/i.test(html)) {
+    issues.push('focus-toolbar uses top positioning — must use "bottom:0; left:0; right:0" for centered bottom bar');
+  }
+  // Check that both .active and .is-active selectors exist
+  if (!/\.focus-overlay\.active\b/.test(html) && !/\.focus-overlay\.is-active\b/.test(html)) {
+    issues.push('focus-overlay missing .active/.is-active display:block selectors');
+  }
+  // Check for _openFocusSvg helper (prevents inline clone logic that diverges)
+  if (/_openFocusSvg/.test(html) === false && /focusDiagram/.test(html)) {
+    issues.push('focusDiagram exists but _openFocusSvg helper is missing — use shared helper to prevent divergence');
+  }
+
+  return issues;
 }
 
 function checkMermaidInner(html) {

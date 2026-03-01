@@ -421,57 +421,56 @@ Mermaid diagrams are often too small to read comfortably, especially complex flo
   z-index: 9999;
   background: var(--bg);
 }
+.focus-overlay.active { display: block; }
+.focus-overlay.is-active { display: block; }
 
-.focus-overlay.is-active {
-  display: block;
-}
-
+/* Canvas fills viewport MINUS 48px toolbar at bottom */
 .focus-canvas {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  bottom: 48px;
   overflow: hidden;
   cursor: grab;
-  position: relative;
 }
 .focus-canvas.is-dragging { cursor: grabbing; }
 .focus-canvas svg {
   position: absolute;
-  top: 0;
-  left: 0;
+  left: 0; top: 0;
   transform-origin: 0 0;
+  will-change: transform;
 }
 
+/* Toolbar pinned to bottom center */
 .focus-toolbar {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  bottom: 0; left: 0; right: 0;
+  height: 48px;
   display: flex;
-  gap: 5px;
-  z-index: 10000;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface, #1e1e2e);
+  border-top: 1px solid var(--border, #333);
 }
-.focus-toolbar button,
-.focus-toolbar span {
-  height: 34px;
-  border: 1px solid var(--border-bright);
-  border-radius: 8px;
-  background: var(--surface-elevated, var(--surface));
-  color: var(--text-dim);
-  font-size: 16px;
+.focus-toolbar button {
+  background: var(--border, #444);
+  color: var(--text);
+  border: none;
+  border-radius: 4px;
+  width: 32px; height: 32px;
+  font-size: 18px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  user-select: none;
-  transition: background .15s, color .15s;
 }
-.focus-toolbar button { width: 34px; }
-.focus-toolbar button:hover { background: var(--border); color: var(--text); }
-.focus-toolbar .focus-zoom-label {
-  min-width: 54px;
-  padding: 0 10px;
-  font-size: 12px;
-  font-family: var(--font-mono);
-  cursor: default;
+.focus-toolbar button:hover { background: var(--accent, #58a6ff); }
+.focus-zoom-label {
+  font-size: 13px;
+  color: var(--text-dim, #aaa);
+  min-width: 48px;
+  text-align: center;
+  font-family: var(--font-mono, monospace);
 }
 ```
 
@@ -575,7 +574,7 @@ document.querySelectorAll('.mermaid-wrap').forEach(function(wrap) {
 });
 
 // ── Focus / fullscreen overlay with zoom + pan ──
-var _focus = { scale: 1, x: 0, y: 0, origW: 0, origH: 0 };
+var _focus = { scale: 1, x: 0, y: 0 };
 var _focusDrag = { active: false, sx: 0, sy: 0 };
 
 function _focusApply() {
@@ -616,10 +615,8 @@ function focusZoomBy(factor) {
   _focusApply();
 }
 
-function focusDiagram(btn) {
-  var wrap = btn.closest('.mermaid-wrap');
-  var svg = wrap.querySelector('.mermaid svg') || wrap.querySelector('.mermaid-inner svg');
-  if (!svg) return;
+// Shared helper — clones the SVG into the overlay and opens it
+function _openFocusSvg(svg) {
   var canvas = document.getElementById('focus-canvas');
   canvas.innerHTML = '';
   var clone = svg.cloneNode(true);
@@ -627,16 +624,34 @@ function focusDiagram(btn) {
   clone.removeAttribute('width');
   clone.removeAttribute('height');
   canvas.appendChild(clone);
-  document.getElementById('focus-overlay').classList.add('is-active');
+  document.getElementById('focus-overlay').classList.add('active');
   document.body.style.overflow = 'hidden';
   requestAnimationFrame(function() { focusFit(); });
 }
 
+// Called from the ⛶ button inside a .mermaid-wrap container
+function focusDiagram(btn) {
+  var wrap = btn.closest('.mermaid-wrap');
+  var svg = wrap ? (wrap.querySelector('.mermaid svg') || wrap.querySelector('.mermaid-inner svg')) : null;
+  if (!svg) return;
+  _openFocusSvg(svg);
+}
+
+// Alternative entry point — pass a container ID to focus its SVG
+function openFocus(id) {
+  var el = id ? document.getElementById(id) : null;
+  var svg = el ? el.querySelector('svg') : document.querySelector('.mermaid svg, .mermaid-inner svg');
+  if (!svg) return;
+  _openFocusSvg(svg);
+}
+
 function closeFocus() {
-  document.getElementById('focus-overlay').classList.remove('is-active');
-  document.getElementById('focus-canvas').innerHTML = '';
+  var overlay = document.getElementById('focus-overlay');
+  if (overlay) { overlay.classList.remove('active'); overlay.classList.remove('is-active'); }
+  var canvas = document.getElementById('focus-canvas');
+  if (canvas) canvas.innerHTML = '';
   document.body.style.overflow = '';
-  _focus = { scale: 1, x: 0, y: 0, origW: 0, origH: 0 };
+  _focus = { scale: 1, x: 0, y: 0 };
 }
 
 // Pan: mouse drag on focus canvas
@@ -657,7 +672,8 @@ function closeFocus() {
   });
   window.addEventListener('mouseup', function() {
     _focusDrag.active = false;
-    canvas.classList.remove('is-dragging');
+    var c = document.getElementById('focus-canvas');
+    if (c) c.classList.remove('is-dragging');
   });
   // Wheel zoom in focus overlay (no modifier needed)
   canvas.addEventListener('wheel', function(e) {
@@ -679,13 +695,25 @@ document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') closeFocus();
 });
 
-// Close on click outside the canvas
-document.getElementById('focus-overlay')?.addEventListener('click', function(e) {
+// Close on click outside the SVG (on the backdrop)
+var _foEl = document.getElementById('focus-overlay');
+if (_foEl) _foEl.addEventListener('click', function(e) {
   if (e.target === this) closeFocus();
 });
 ```
 
-The focus overlay occupies the full viewport (`100vw × 100vh`) with the page's own `--bg` color as background. The SVG is positioned absolutely inside `.focus-canvas` and transformed via `translate() scale()` for smooth zoom/pan.
+The focus overlay occupies the full viewport (`position: fixed; inset: 0`) with the page's own `--bg` color as background. The `.focus-canvas` fills the viewport minus 48px at the bottom reserved for the toolbar. The SVG is positioned absolutely inside `.focus-canvas` and transformed via `translate() scale()` for smooth zoom/pan.
+
+**Critical CSS rules:**
+- `.focus-canvas` **must** use `position: absolute; inset: 0; bottom: 48px` — NOT `width: 100%; height: 100%` which would overlap the toolbar
+- `.focus-toolbar` **must** use `position: absolute; bottom: 0; left: 0; right: 0` — a centered bottom bar, NOT `top: 14px; right: 14px`
+- `.focus-overlay` must have both `.active` and `.is-active` selectors that set `display: block`
+- Never place other CSS selectors (like a stray `.focus-toolbar`) on the line immediately before `.focus-overlay {` — this creates an unintended descendant selector (`.focus-toolbar .focus-overlay`) that breaks `display: none`
+
+**Entry points:**
+- `focusDiagram(btn)` — called from ⛶ button inside `.mermaid-wrap`, walks up to find SVG
+- `openFocus(id)` — alternative for pages that pass a container ID (e.g., `onclick="openFocus('mermaid-container')"`)
+- Both call `_openFocusSvg(svg)` which clones the SVG, appends to canvas, and auto-fits
 
 **Controls:**
 - **+/−** buttons zoom in/out centered on viewport middle
