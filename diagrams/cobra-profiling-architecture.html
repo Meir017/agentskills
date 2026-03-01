@@ -580,6 +580,118 @@ details.ve-collapsible .ve-collapsible__body {
   .pipeline { flex-wrap: wrap; gap: 6px; }
   .pipeline-arrow { display: none; }
 }
+
+
+/* ============ MERMAID ============ */
+.mermaid-wrap {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.mermaid-inner {
+  overflow: auto;
+  cursor: grab;
+  display: flex;
+  justify-content: center;
+}
+.mermaid-inner:active { cursor: grabbing; }
+.mermaid-inner svg { max-width: none; }
+
+.mermaid .nodeLabel { color: var(--text) !important; }
+.mermaid .edgeLabel { color: var(--text-dim) !important; background-color: var(--bg) !important; }
+.mermaid .edgeLabel rect { fill: var(--bg) !important; }
+.mermaid .node rect,
+.mermaid .node circle,
+.mermaid .node polygon { stroke-width: 1.5px; }
+.mermaid .edge-pattern-solid { stroke-width: 1.5px; }
+.mermaid .edgeLabel { font-family: var(--font-mono) !important; font-size: 13px !important; }
+.mermaid .nodeLabel { font-family: var(--font-body) !important; font-size: 15px !important; }
+
+/* -- Zoom controls -- */
+.zoom-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  z-index: 10;
+}
+.zoom-btn {
+  width: 28px; height: 28px;
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  color: var(--text-dim);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.zoom-btn:hover { background: var(--accent-dim); color: var(--accent); }
+
+/* -- Focus / fullscreen overlay with zoom + pan -- */
+
+.focus-toolbar button,
+.focus-toolbar span {
+  height: 34px;
+  border: 1px solid var(--border-bright, var(--border));
+  border-radius: 8px;
+  background: var(--surface-elevated, var(--surface));
+  color: var(--text-dim);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transition: background .15s, color .15s;
+}
+
+.focus-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--bg); display: none;
+}
+.focus-overlay.active { display: block; }
+.focus-overlay.is-active { display: block; }
+.focus-canvas {
+  position: absolute; inset: 0;
+  overflow: hidden; cursor: grab;
+}
+.focus-canvas.is-dragging { cursor: grabbing; }
+.focus-canvas svg {
+  position: absolute; left: 0; top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.focus-toolbar {
+  position: absolute; top: 12px; right: 12px;
+  display: flex; align-items: center;
+  gap: 6px; z-index: 1;
+}
+.focus-toolbar button {
+  background: var(--surface-elevated, var(--surface)); color: var(--text);
+  border: 1px solid var(--border-bright, var(--border)); border-radius: 8px;
+  width: 34px; height: 34px;
+  font-size: 16px; cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+}
+.focus-toolbar button:hover { background: var(--accent, #58a6ff); }
+.focus-zoom-label {
+  font-size: 13px; color: var(--text-dim, #aaa);
+  min-width: 48px; text-align: center;
+  font-family: var(--font-mono, monospace);
+  height: 34px; line-height: 34px;
+  border: 1px solid var(--border-bright, var(--border));
+  border-radius: 8px;
+  background: var(--surface-elevated, var(--surface));
+  padding: 0 8px;
+}
 </style>
 </head>
 <body>
@@ -657,6 +769,114 @@ details.ve-collapsible .ve-collapsible__body {
 
     <!-- ===== 2. ARCHITECTURE ===== -->
     <div id="s2" class="sec-head ve-animate" style="--i:9">2 — Architecture</div>
+
+    <div class="mermaid-wrap ve-animate" style="--i:9">
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="zoomDiagram('arch', 1.2)" title="Zoom in">+</button>
+        <button class="zoom-btn" onclick="zoomDiagram('arch', 0.8)" title="Zoom out">−</button>
+        <button class="zoom-btn" onclick="resetZoom('arch')" title="Reset">⟲</button>
+        <button class="zoom-btn" onclick="openFocus('arch')" title="Fullscreen">⛶</button>
+      </div>
+      <div class="mermaid-inner" id="arch">
+        <pre class="mermaid">
+classDiagram
+    direction TB
+
+    class ProfilingDefinition~TInput~ {
+        &lt;&lt;abstract&gt;&gt;
+        +Name : string
+        +KeyExtractor : IKeyExtractor
+        +Configure(ProfiledEntityConfigurator) void
+    }
+
+    class ProfiledEntity~TInput~ {
+        -List~ProfileBase~ _profiles
+        +UpdateAllProfilesAsync(context) Task
+        +Create(keyExtractor, stateStore) ProfiledEntity
+        +AddProfile(IProfileSupplier) void
+    }
+
+    class ProfileBase~TInput~ {
+        +Name : string
+        +State : IProfileState
+        +Options : ProfileOptions
+        +ProcessManyAsync(context) Task
+    }
+
+    class IProfileState {
+        &lt;&lt;interface&gt;&gt;
+        +Key : CompoundProfileKey
+        +Update(value) void
+        +Init() void
+        +Reset() void
+        +LastUpdateTime : DateTime
+    }
+
+    class PrevalenceState {
+        -long _count
+        +Update(value) void
+    }
+
+    class CardinalityState {
+        -ConcurrentDictionary _values
+        +Update(value) void
+    }
+
+    class BloomFilterCardinality {
+        -BitArray _filter
+        +Update(value) void
+    }
+
+    class HllCardinality {
+        -byte[] _registers
+        +Update(value) void
+    }
+
+    class IProfileExecutionEngine~TEvent~ {
+        &lt;&lt;interface&gt;&gt;
+        +UpdateProfilesAsync(events, ct) IReadOnlyList~ProfileExecutionResult~
+    }
+
+    class ProfileProcessor~TInput~ {
+        &lt;&lt;abstract&gt;&gt;
+        #IEnumerable~ProfiledEntity~ _entities
+        +ProcessAsync(events) Task
+    }
+
+    class DataFlowProfileProcessor~TInput~ {
+        -TransformManyBlock _groupBlock
+        -ActionBlock _processBlock
+        +ProcessAsync(events) Task
+    }
+
+    class IKeyValueStateStore {
+        &lt;&lt;interface&gt;&gt;
+        +GetAsync(key) Task~IProfileState~
+        +SetAsync(key, state) Task
+    }
+
+    class CosmosDbKeyValueStateStore {
+        -CosmosClient _client
+        -CosmosDbStateCache _cache
+        +GetAsync(key) Task~IProfileState~
+        +SetAsync(key, state) Task
+    }
+
+    ProfilingDefinition~TInput~ --> ProfiledEntity~TInput~ : creates
+    ProfiledEntity~TInput~ o-- ProfileBase~TInput~ : aggregates *
+    ProfileBase~TInput~ --> IProfileState : uses
+    IProfileState <|-- PrevalenceState : implements
+    IProfileState <|-- CardinalityState : implements
+    IProfileState <|-- BloomFilterCardinality : implements
+    IProfileState <|-- HllCardinality : implements
+    IProfileExecutionEngine~TEvent~ --> ProfileProcessor~TInput~ : delegates to
+    ProfileProcessor~TInput~ <|-- DataFlowProfileProcessor~TInput~ : extends
+    ProfileProcessor~TInput~ --> ProfiledEntity~TInput~ : iterates
+    ProfileBase~TInput~ --> IKeyValueStateStore : persists via
+    IKeyValueStateStore <|-- CosmosDbKeyValueStateStore : implements
+        </pre>
+      </div>
+    </div>
 
     <div class="ve-card ve-card--domain-1 ve-animate" style="--i:10">
       <div class="ve-card__label" style="color:var(--domain-1)"><span class="dot"></span> Layered Design</div>
@@ -1211,6 +1431,202 @@ details.ve-collapsible .ve-collapsible__body {
   });
 })();
 </script>
+
+
+<!-- ======== MERMAID ======== -->
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'base',
+    look: 'classic',
+    themeVariables: {
+      primaryColor: isDark ? '#1e2844' : '#e0e3ea',
+      primaryBorderColor: isDark ? '#5b9cf5' : '#3b6fc2',
+      primaryTextColor: isDark ? '#e2e8f0' : '#1e293b',
+      secondaryColor: isDark ? '#222838' : '#f0f2f5',
+      secondaryBorderColor: isDark ? '#4ecdc4' : '#2e8a8a',
+      secondaryTextColor: isDark ? '#e2e8f0' : '#1e293b',
+      tertiaryColor: isDark ? '#2a2240' : '#f0eef5',
+      tertiaryBorderColor: isDark ? '#a78bfa' : '#7c5cbf',
+      tertiaryTextColor: isDark ? '#e2e8f0' : '#1e293b',
+      lineColor: isDark ? '#4a5a7a' : '#94a3b8',
+      fontSize: '15px',
+      fontFamily: "'Sora', 'Segoe UI', sans-serif",
+      noteBkgColor: isDark ? '#1e2844' : '#f4f6f9',
+      noteTextColor: isDark ? '#e2e8f0' : '#1e293b',
+      noteBorderColor: isDark ? '#5b9cf5' : '#3b6fc2',
+    }
+  });
+</script>
+
+<!-- ======== ZOOM + FOCUS ======== -->
+<script>
+(function() {
+  const scales = {};
+
+  window.zoomDiagram = function(id, factor) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    scales[id] = (scales[id] || 1) * factor;
+    const svg = el.querySelector('svg');
+    if (svg) svg.style.transform = 'scale(' + scales[id] + ')';
+  };
+
+  window.resetZoom = function(id) {
+    scales[id] = 1;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const svg = el.querySelector('svg');
+    if (svg) svg.style.transform = 'scale(1)';
+  };
+
+  // Ctrl/Cmd + scroll zoom
+  document.querySelectorAll('.mermaid-inner').forEach(el => {
+    el.addEventListener('wheel', function(e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const id = el.id;
+      zoomDiagram(id, e.deltaY < 0 ? 1.1 : 0.9);
+    }, { passive: false });
+  });
+})();
+</script>
+
+<!-- Focus overlay -->
+<script>
+var _focus = { scale: 1, x: 0, y: 0 };
+var _focusDrag = { active: false, sx: 0, sy: 0 };
+
+function _focusApply() {
+  var svg = document.getElementById('focus-canvas').querySelector('svg');
+  if (!svg) return;
+  svg.style.transform = 'translate(' + _focus.x + 'px,' + _focus.y + 'px) scale(' + _focus.scale + ')';
+  document.getElementById('focus-zoom-label').textContent = Math.round(_focus.scale * 100) + '%';
+}
+
+function _svgNaturalSize() {
+  var svg = document.getElementById('focus-canvas').querySelector('svg');
+  if (!svg) return { w: 800, h: 600 };
+  var vb = svg.viewBox && svg.viewBox.baseVal;
+  if (vb && vb.width > 0) return { w: vb.width, h: vb.height };
+  try { var b = svg.getBBox(); if (b.width > 0) return { w: b.width, h: b.height }; } catch(e) {}
+  return { w: svg.clientWidth || 800, h: svg.clientHeight || 600 };
+}
+
+function focusFit() {
+  var canvas = document.getElementById('focus-canvas');
+  var sz = _svgNaturalSize();
+  var pad = 60;
+  var s = Math.min((canvas.clientWidth - pad) / sz.w, (canvas.clientHeight - pad) / sz.h, 3);
+  _focus.scale = s;
+  _focus.x = (canvas.clientWidth - sz.w * s) / 2;
+  _focus.y = (canvas.clientHeight - sz.h * s) / 2;
+  _focusApply();
+}
+
+function focusZoomBy(factor) {
+  var canvas = document.getElementById('focus-canvas');
+  var cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
+  var ns = Math.min(Math.max(_focus.scale * factor, 0.05), 20);
+  var r = ns / _focus.scale;
+  _focus.x = cx - r * (cx - _focus.x);
+  _focus.y = cy - r * (cy - _focus.y);
+  _focus.scale = ns;
+  _focusApply();
+}
+
+function focusDiagram(btn) {
+  var wrap = btn.closest('.mermaid-wrap');
+  var svg = wrap ? (wrap.querySelector('.mermaid svg') || wrap.querySelector('.mermaid-inner svg')) : null;
+  if (!svg) return;
+  _openFocusSvg(svg);
+}
+
+function openFocus(id) {
+  var el = id ? document.getElementById(id) : null;
+  var svg = el ? el.querySelector('svg') : document.querySelector('.mermaid svg, .mermaid-inner svg');
+  if (!svg) return;
+  _openFocusSvg(svg);
+}
+
+function _openFocusSvg(svg) {
+  var canvas = document.getElementById('focus-canvas');
+  canvas.innerHTML = '';
+  var clone = svg.cloneNode(true);
+  clone.removeAttribute('style');
+  clone.removeAttribute('width');
+  clone.removeAttribute('height');
+  canvas.appendChild(clone);
+  document.getElementById('focus-overlay').classList.add('active');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(function() { focusFit(); });
+}
+
+function closeFocus() {
+  var overlay = document.getElementById('focus-overlay');
+  if (overlay) { overlay.classList.remove('active'); overlay.classList.remove('is-active'); }
+  var canvas = document.getElementById('focus-canvas');
+  if (canvas) canvas.innerHTML = '';
+  document.body.style.overflow = '';
+  _focus = { scale: 1, x: 0, y: 0 };
+}
+
+(function() {
+  var canvas = document.getElementById('focus-canvas');
+  if (!canvas) return;
+  canvas.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    _focusDrag = { active: true, sx: e.clientX - _focus.x, sy: e.clientY - _focus.y };
+    canvas.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (!_focusDrag.active) return;
+    _focus.x = e.clientX - _focusDrag.sx;
+    _focus.y = e.clientY - _focusDrag.sy;
+    _focusApply();
+  });
+  window.addEventListener('mouseup', function() {
+    _focusDrag.active = false;
+    var c = document.getElementById('focus-canvas');
+    if (c) c.classList.remove('is-dragging');
+  });
+  canvas.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var rect = canvas.getBoundingClientRect();
+    var mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    var f = e.deltaY < 0 ? 1.12 : 0.88;
+    var ns = Math.min(Math.max(_focus.scale * f, 0.05), 20);
+    var r = ns / _focus.scale;
+    _focus.x = mx - r * (mx - _focus.x);
+    _focus.y = my - r * (my - _focus.y);
+    _focus.scale = ns;
+    _focusApply();
+  }, { passive: false });
+})();
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeFocus();
+});
+
+var _foEl = document.getElementById('focus-overlay');
+if (_foEl) _foEl.addEventListener('click', function(e) {
+  if (e.target === this) closeFocus();
+});
+</script>
+<div class="focus-overlay" id="focus-overlay">
+  <div class="focus-canvas" id="focus-canvas"></div>
+  <div class="focus-toolbar">
+    <button onclick="focusZoomBy(1.3)" title="Zoom in">+</button>
+    <button onclick="focusZoomBy(0.7)" title="Zoom out">&minus;</button>
+    <span class="focus-zoom-label" id="focus-zoom-label">100%</span>
+    <button onclick="focusFit()" title="Fit to screen">&#8634;</button>
+    <button onclick="closeFocus()" title="Close (Esc)">&times;</button>
+  </div>
+</div>
 
 </body>
 </html>
