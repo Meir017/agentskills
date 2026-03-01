@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cobra.Engine — Architecture Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============ THEME — Cool Slate palette ============ */
+:root {
+  --font-body: 'Sora', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Consolas', monospace;
+
+  --bg: #f4f6f9;
+  --surface: #eaecf1;
+  --surface2: #e0e3ea;
+  --surface-elevated: #ffffff;
+
+  --border: rgba(60, 75, 100, 0.10);
+  --border-bright: rgba(60, 75, 100, 0.24);
+
+  --text: #1e293b;
+  --text-dim: #64748b;
+
+  --accent: #3b6fc2;
+  --accent-dim: rgba(59, 111, 194, 0.12);
+  --accent-link: #3b6fc2;
+
+  --green: #1a9a5c;
+  --green-dim: rgba(26, 154, 92, 0.12);
+  --red: #dc3545;
+  --red-dim: rgba(220, 53, 69, 0.12);
+  --orange: #d97706;
+  --orange-dim: rgba(217, 119, 6, 0.12);
+
+  /* Domain slots — engine types */
+  --domain-1: #3b6fc2;   /* KQL Engine */
+  --domain-1-dim: rgba(59, 111, 194, 0.12);
+  --domain-2: #7c5cbf;   /* OneCyber Engine */
+  --domain-2-dim: rgba(124, 92, 191, 0.12);
+  --domain-3: #2e8a8a;   /* Stateful Engine */
+  --domain-3-dim: rgba(46, 138, 138, 0.12);
+  --domain-4: #c25a6e;   /* BasicFirstSeen */
+  --domain-4-dim: rgba(194, 90, 110, 0.12);
+  --domain-5: #5a7a3a;   /* Profiling */
+  --domain-5-dim: rgba(90, 122, 58, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1724;
+    --surface: #182038;
+    --surface2: #1e2844;
+    --surface-elevated: #243050;
+
+    --border: rgba(148, 175, 220, 0.10);
+    --border-bright: rgba(148, 175, 220, 0.22);
+
+    --text: #e2e8f0;
+    --text-dim: #7a8baa;
+
+    --accent: #5b9cf5;
+    --accent-dim: rgba(91, 156, 245, 0.16);
+    --accent-link: #5b9cf5;
+
+    --green: #34d888;
+    --green-dim: rgba(52, 216, 136, 0.16);
+    --red: #f56565;
+    --red-dim: rgba(245, 101, 101, 0.16);
+    --orange: #f5a623;
+    --orange-dim: rgba(245, 166, 35, 0.16);
+
+    --domain-1: #5b9cf5;
+    --domain-1-dim: rgba(91, 156, 245, 0.16);
+    --domain-2: #a78bfa;
+    --domain-2-dim: rgba(167, 139, 250, 0.16);
+    --domain-3: #4ecdc4;
+    --domain-3-dim: rgba(78, 205, 196, 0.16);
+    --domain-4: #f087a0;
+    --domain-4-dim: rgba(240, 135, 160, 0.16);
+    --domain-5: #8bc264;
+    --domain-5-dim: rgba(139, 194, 100, 0.16);
+  }
+}
+
+/* ============ RESET + BASE ============ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  background-image:
+    radial-gradient(ellipse at 15% 0%, var(--domain-1-dim) 0%, transparent 50%),
+    radial-gradient(ellipse at 85% 100%, var(--domain-2-dim) 0%, transparent 40%);
+  color: var(--text);
+  font-family: var(--font-body);
+  padding: 40px;
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* ============ ANIMATION ============ */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeScale {
+  from { opacity: 0; transform: scale(0.92); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.ve-animate {
+  animation: fadeUp 0.4s ease-out both;
+  animation-delay: calc(var(--i, 0) * 0.06s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============ LAYOUT ============ */
+.wrap {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 0 40px;
+}
+.main { min-width: 0; max-width: 960px; }
+
+/* ============ TYPOGRAPHY ============ */
+h1 {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  margin-bottom: 6px;
+  text-wrap: balance;
+}
+.subtitle {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  margin-bottom: 32px;
+}
+.sec-head {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-dim);
+  padding: 18px 0 14px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+/* ============ TOC ============ */
+.toc {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  padding: 14px 0;
+  grid-row: 1 / -1;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+.toc::-webkit-scrollbar { width: 3px; }
+.toc::-webkit-scrollbar-thumb { background: var(--surface-elevated); border-radius: 2px; }
+
+.toc-title {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--text-dim);
+  padding: 0 0 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.toc a {
+  display: block;
+  font-size: 11px;
+  color: var(--text-dim);
+  text-decoration: none;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border-left: 2px solid transparent;
+  transition: all 0.15s;
+  line-height: 1.4;
+  margin-bottom: 1px;
+}
+.toc a:hover { color: var(--text); background: var(--surface2); }
+.toc a.active { color: var(--text); border-left-color: var(--accent); }
+
+/* ============ CARDS ============ */
+.ve-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+}
+.ve-card--hero {
+  background: var(--surface-elevated);
+  border-color: color-mix(in srgb, var(--border) 50%, var(--accent) 50%);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+  padding: 28px 32px;
+}
+.ve-card--recessed {
+  background: var(--surface2);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.04);
+}
+.ve-card__label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ve-card__label .dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  background: currentColor;
+}
+
+/* Color variants */
+.ve-card--accent { border-color: var(--accent-dim); }
+.ve-card--accent .ve-card__label { color: var(--accent); }
+.ve-card--domain-1 { border-color: var(--domain-1-dim); }
+.ve-card--domain-1 .ve-card__label { color: var(--domain-1); }
+.ve-card--domain-2 { border-color: var(--domain-2-dim); }
+.ve-card--domain-2 .ve-card__label { color: var(--domain-2); }
+.ve-card--domain-3 { border-color: var(--domain-3-dim); }
+.ve-card--domain-3 .ve-card__label { color: var(--domain-3); }
+.ve-card--domain-4 { border-color: var(--domain-4-dim); }
+.ve-card--domain-4 .ve-card__label { color: var(--domain-4); }
+.ve-card--domain-5 { border-color: var(--domain-5-dim); }
+.ve-card--domain-5 .ve-card__label { color: var(--domain-5); }
+.ve-card--green { border-color: var(--green-dim); }
+.ve-card--green .ve-card__label { color: var(--green); }
+.ve-card--orange { border-color: var(--orange-dim); }
+.ve-card--orange .ve-card__label { color: var(--orange); }
+
+/* ============ INNER GRID ============ */
+.ve-inner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.ve-inner-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.ve-inner-card .title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.ve-inner-card .desc { color: var(--text-dim); font-size: 12px; line-height: 1.5; overflow-wrap: break-word; }
+
+/* ============ KPI ROW ============ */
+.ve-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.ve-kpi {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  animation: fadeScale 0.4s ease-out both;
+  animation-delay: calc(var(--i, 0) * 0.06s);
+}
+.ve-kpi__value {
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.ve-kpi__label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--text-dim);
+  margin-top: 6px;
+}
+
+/* ============ INLINE CODE ============ */
+.ve-card code, .ve-inner-card code, .ve-callout code, .ve-table td code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+/* ============ LIST ============ */
+.ve-list {
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.ve-list li {
+  padding-left: 16px;
+  position: relative;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.ve-list li::before {
+  content: '›';
+  color: var(--text-dim);
+  font-weight: 600;
+  position: absolute;
+  left: 0;
+}
+
+/* ============ CALLOUT ============ */
+.ve-callout {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 14px 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+.ve-callout strong { color: var(--text); font-weight: 600; }
+.ve-callout code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+/* ============ LEGEND ============ */
+.ve-legend {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.ve-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.ve-legend-swatch {
+  width: 12px; height: 12px;
+  border-radius: 3px;
+}
+
+/* ============ BADGE ============ */
+.ve-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  letter-spacing: 0.3px;
+}
+.ve-badge::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ve-badge--green  { background: var(--green-dim);  color: var(--green); }
+.ve-badge--accent { background: var(--accent-dim); color: var(--accent); }
+.ve-badge--orange { background: var(--orange-dim); color: var(--orange); }
+
+/* ============ FLOW ARROW ============ */
+.flow-arrow {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 4px 0;
+}
+.flow-arrow svg {
+  width: 20px; height: 20px;
+  fill: none;
+  stroke: var(--border-bright);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ============ PIPELINE ============ */
+.pipeline {
+  display: flex;
+  gap: 0;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.pipeline-step {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  min-width: 130px;
+  flex-shrink: 0;
+  text-align: center;
+}
+.pipeline-step .step-num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.pipeline-step .step-name {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.pipeline-step .step-detail {
+  font-size: 10px;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+.pipeline-arrow {
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+  color: var(--border-bright);
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+/* Step color variants */
+.pipeline-step--domain-1 { border-color: var(--domain-1-dim); }
+.pipeline-step--domain-1 .step-num { color: var(--domain-1); }
+.pipeline-step--domain-2 { border-color: var(--domain-2-dim); }
+.pipeline-step--domain-2 .step-num { color: var(--domain-2); }
+.pipeline-step--domain-3 { border-color: var(--domain-3-dim); }
+.pipeline-step--domain-3 .step-num { color: var(--domain-3); }
+.pipeline-step--accent { border-color: var(--accent-dim); }
+.pipeline-step--accent .step-num { color: var(--accent); }
+.pipeline-step--green { border-color: var(--green-dim); }
+.pipeline-step--green .step-num { color: var(--green); }
+
+/* ============ THREE COLUMN ============ */
+.three-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+
+/* ============ TABLE ============ */
+.ve-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.ve-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ve-table thead { background: var(--surface2); }
+.ve-table th {
+  padding: 10px 14px;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--surface2);
+}
+.ve-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: break-word;
+}
+.ve-table tr:nth-child(even) td { background: var(--surface2); }
+.ve-table tr:hover td { background: var(--accent-dim); }
+.ve-table td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 12px; }
+
+/* ============ FILE LINKS ============ */
+.ve-file-link {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-link);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ve-file-link:hover { text-decoration-style: solid; }
+.ve-file-link::after { content: ' ↗'; font-size: 0.75em; opacity: 0.6; }
+
+/* ============ COLLAPSIBLE ============ */
+details.ve-collapsible {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+details.ve-collapsible summary {
+  padding: 14px 20px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  transition: background 0.15s ease;
+}
+details.ve-collapsible summary:hover { background: var(--surface-elevated); }
+details.ve-collapsible summary::-webkit-details-marker { display: none; }
+details.ve-collapsible summary::before {
+  content: '▸';
+  font-size: 11px;
+  color: var(--text-dim);
+  transition: transform 0.15s ease;
+}
+details.ve-collapsible[open] summary::before { transform: rotate(90deg); }
+details.ve-collapsible .ve-collapsible__body {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+/* ============ RESPONSIVE ============ */
+@media (max-width: 1000px) {
+  .wrap { grid-template-columns: 1fr; padding-top: 0; }
+  body { padding-top: 0; }
+  .toc {
+    position: sticky; top: 0; z-index: 200;
+    max-height: none; display: flex; gap: 4px;
+    align-items: center; overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 0; margin: 0 -40px;
+    padding-left: 40px; padding-right: 40px;
+    grid-row: auto;
+  }
+  .toc::-webkit-scrollbar { display: none; }
+  .toc-title { display: none; }
+  .toc a {
+    white-space: nowrap; flex-shrink: 0;
+    border-left: none; border-bottom: 2px solid transparent;
+    border-radius: 4px 4px 0 0; padding: 6px 10px; font-size: 10px;
+  }
+  .toc a.active { border-left: none; border-bottom-color: var(--accent); background: var(--surface); }
+  .main { padding-top: 20px; }
+  .sec-head { scroll-margin-top: 52px; }
+}
+
+@media (max-width: 768px) {
+  body { padding: 16px; }
+  h1 { font-size: 24px; }
+  .ve-inner-grid { grid-template-columns: 1fr; }
+  .three-col { grid-template-columns: 1fr; }
+  .pipeline { flex-wrap: wrap; gap: 6px; }
+  .pipeline-arrow { display: none; }
+  .ve-kpi-row { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+    <a href="#s1">1. Overview</a>
+    <a href="#s2">2. Architecture</a>
+    <a href="#s3">3. Detection Pipeline</a>
+    <a href="#s4">4. KQL Engine</a>
+    <a href="#s5">5. OneCyber Engine</a>
+    <a href="#s6">6. Stateful Engine</a>
+    <a href="#s7">7. BasicFirstSeen</a>
+    <a href="#s8">8. Profiling</a>
+    <a href="#s9">9. Telemetry</a>
+    <a href="#s10">10. Dependencies</a>
+    <a href="#s11">11. File Inventory</a>
+  </nav>
+
+  <div class="main">
+
+    <h1 class="ve-animate" style="--i:0">Cobra.Engine</h1>
+    <p class="subtitle ve-animate" style="--i:1">architecture report &mdash; D:\git\Rome-Detection-Cobra\src\Cobra.Engine</p>
+
+    <!-- ====== S1: OVERVIEW ====== -->
+    <div id="s1" class="sec-head ve-animate" style="--i:2">1 — Overview</div>
+
+    <div class="ve-kpi-row">
+      <div class="ve-kpi" style="--i:3">
+        <div class="ve-kpi__value" style="color:var(--accent)">52</div>
+        <div class="ve-kpi__label">Source Files</div>
+      </div>
+      <div class="ve-kpi" style="--i:4">
+        <div class="ve-kpi__value" style="color:var(--domain-2)">~2,900</div>
+        <div class="ve-kpi__label">Lines of Code</div>
+      </div>
+      <div class="ve-kpi" style="--i:5">
+        <div class="ve-kpi__value" style="color:var(--domain-3)">3</div>
+        <div class="ve-kpi__label">Detection Engines</div>
+      </div>
+      <div class="ve-kpi" style="--i:6">
+        <div class="ve-kpi__value" style="color:var(--domain-5)">net9.0</div>
+        <div class="ve-kpi__label">Target Framework</div>
+      </div>
+    </div>
+
+    <div class="ve-card ve-card--hero ve-animate" style="--i:7">
+      <div class="ve-card__label"><span class="dot" style="background:var(--accent)"></span> Overview</div>
+      <p style="font-size:14px;line-height:1.7">
+        <strong>Cobra.Engine</strong> is the detection engine layer of the Rome Detection Cobra system.
+        It implements the <code>IDetectionEngine</code> interface through three pluggable engines —
+        <strong>KQL</strong> (Kusto Query Language), <strong>OneCyber</strong> (observation-based), and
+        <strong>Profile-Based Stateful</strong> — orchestrated by a central <code>DetectionEngineManager</code>
+        that runs them in parallel against incoming <code>InternalEvent</code> streams. The component also
+        provides first-seen evaluation via Redis-backed caching and a profiling subsystem for
+        behavioral analysis.
+      </p>
+    </div>
+
+    <!-- ====== S2: ARCHITECTURE ====== -->
+    <div id="s2" class="sec-head ve-animate" style="--i:8">2 — Architecture</div>
+
+    <div class="ve-card ve-card--accent ve-animate" style="--i:9">
+      <div class="ve-card__label"><span class="dot"></span> Component Map</div>
+      <div class="ve-legend" style="margin-bottom:14px">
+        <div class="ve-legend-item"><div class="ve-legend-swatch" style="background:var(--domain-1-dim);border:1px solid var(--domain-1)"></div>KQL</div>
+        <div class="ve-legend-item"><div class="ve-legend-swatch" style="background:var(--domain-2-dim);border:1px solid var(--domain-2)"></div>OneCyber</div>
+        <div class="ve-legend-item"><div class="ve-legend-swatch" style="background:var(--domain-3-dim);border:1px solid var(--domain-3)"></div>Stateful</div>
+        <div class="ve-legend-item"><div class="ve-legend-swatch" style="background:var(--domain-4-dim);border:1px solid var(--domain-4)"></div>BasicFirstSeen</div>
+        <div class="ve-legend-item"><div class="ve-legend-swatch" style="background:var(--domain-5-dim);border:1px solid var(--domain-5)"></div>Profiling</div>
+      </div>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">DetectionEngineManager</div>
+          <div class="desc">Orchestrates all <code>IDetectionEngine</code> instances, runs them in parallel, merges results, and handles retriable exceptions.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">ProfileEngineManager</div>
+          <div class="desc">Manages <code>IProfileEngine</code> instances for behavioral profiling, running them in parallel with error isolation.</div>
+        </div>
+        <div class="ve-inner-card" style="border-color:var(--domain-1-dim)">
+          <div class="title" style="color:var(--domain-1)">KqlDetectionEngine</div>
+          <div class="desc">Evaluates KQL queries against events using the <code>IKqlDetectorExecutor</code> pipeline with throttled error logging.</div>
+        </div>
+        <div class="ve-inner-card" style="border-color:var(--domain-2-dim)">
+          <div class="title" style="color:var(--domain-2)">OneCyberDetectionEngine</div>
+          <div class="desc">Converts events to cyber sequences, runs <code>DetectorExecutor</code>, and converts observations to <code>DetectionResult</code>.</div>
+        </div>
+        <div class="ve-inner-card" style="border-color:var(--domain-3-dim)">
+          <div class="title" style="color:var(--domain-3)">ProfileBasedDetectionEngine</div>
+          <div class="desc">Stateful detection using profile execution engine — maps profile results to alert types via content definitions.</div>
+        </div>
+        <div class="ve-inner-card" style="border-color:var(--domain-4-dim)">
+          <div class="title" style="color:var(--domain-4)">BasicFirstSeenEvaluator</div>
+          <div class="desc">Redis-backed first-seen logic with local caching, Lua scripts, and request throttling.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S3: DETECTION PIPELINE ====== -->
+    <div id="s3" class="sec-head ve-animate" style="--i:10">3 — Detection Pipeline</div>
+
+    <div class="ve-card ve-card--green ve-animate" style="--i:11">
+      <div class="ve-card__label"><span class="dot"></span> Event Processing Flow</div>
+      <div class="pipeline">
+        <div class="pipeline-step pipeline-step--accent">
+          <div class="step-num">ENTRY</div>
+          <div class="step-name">InternalEvents</div>
+          <div class="step-detail">Incoming event<br>batch from Cobra</div>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step pipeline-step--accent">
+          <div class="step-num">ORCHESTRATE</div>
+          <div class="step-name">EngineManager</div>
+          <div class="step-detail">Parallel dispatch<br>to all engines</div>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step pipeline-step--domain-1">
+          <div class="step-num">ENGINE 1</div>
+          <div class="step-name">KQL</div>
+          <div class="step-detail">Query-based<br>detection</div>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step pipeline-step--domain-2">
+          <div class="step-num">ENGINE 2</div>
+          <div class="step-name">OneCyber</div>
+          <div class="step-detail">Observation-based<br>detection</div>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step pipeline-step--domain-3">
+          <div class="step-num">ENGINE 3</div>
+          <div class="step-name">Stateful</div>
+          <div class="step-detail">Profile-based<br>detection</div>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step pipeline-step--green">
+          <div class="step-num">OUTPUT</div>
+          <div class="step-name">DetectionResults</div>
+          <div class="step-detail">Merged async<br>enumerable</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ve-callout ve-animate" style="--i:12">
+      <strong>Parallel execution.</strong> <code>DetectionEngineManager.DetectAsync</code> dispatches each
+      <code>IDetectionEngine</code> to a separate <code>Task.Run</code>, collects results via
+      <code>ConcurrentQueue</code>, and merges all <code>IAsyncEnumerable&lt;DetectionResult&gt;</code>
+      streams into a single output. Retriable exceptions are re-thrown as an aggregate; non-retriable
+      errors are logged and counted without blocking other engines.
+    </div>
+
+    <!-- ====== S4: KQL ENGINE ====== -->
+    <div id="s4" class="sec-head ve-animate" style="--i:13">4 — KQL Engine</div>
+
+    <div class="ve-card ve-card--domain-1 ve-animate" style="--i:14">
+      <div class="ve-card__label"><span class="dot"></span> Kusto Query Language Engine</div>
+      <p style="font-size:13px;color:var(--text-dim);margin-bottom:14px">
+        Compiles and executes KQL queries against <code>InternalEvent</code> data. Each query is a detector
+        that produces <code>KqlDetectorResult</code> outcomes.
+      </p>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">KqlDetectionEngine</div>
+          <div class="desc">Top-level engine implementing <code>IDetectionEngine</code>. Iterates events, executes detector, and yields <code>DetectionResult</code> for each detected alert.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">KqlDetectorExecutor</div>
+          <div class="desc">Converts events to entities via <code>IKqlEntityConverter</code> and runs each compiled <code>IKqlDetector</code> against them.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">KqlDetectorFactory</div>
+          <div class="desc">Creates <code>KqlDetector</code> instances by compiling KQL query strings via <code>IKqlEngine</code>.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">KqlDetector</div>
+          <div class="desc">Executes a compiled KQL query against entity data and returns a typed <code>KqlDetectorResult</code>.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S5: ONECYBER ENGINE ====== -->
+    <div id="s5" class="sec-head ve-animate" style="--i:15">5 — OneCyber Engine</div>
+
+    <div class="ve-card ve-card--domain-2 ve-animate" style="--i:16">
+      <div class="ve-card__label"><span class="dot"></span> OneCyber Observation Engine</div>
+      <p style="font-size:13px;color:var(--text-dim);margin-bottom:14px">
+        Leverages the <code>Microsoft.Cyber.ObservationDetection</code> framework.
+        Converts internal events to cyber sequences, detects observations, then maps them back to alert results.
+      </p>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">OneCyberEngine (abstract)</div>
+          <div class="desc">Base class handling cyber-sequence conversion, detector execution, observation stores, and metrics. Supports pluggable <code>IObservationStore</code>.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">OneCyberDetectionEngine</div>
+          <div class="desc">Extends <code>OneCyberEngine</code>, implements <code>IDetectionEngine</code>. Converts observations to <code>DetectionResult</code> via dedicated converter.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">ObservationToDetectionResultConverter</div>
+          <div class="desc">Maps observations to detection results using detector-ID and detector-name to alert-type mappings. Extracts threat intelligence indicators.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">DetectorExecutorFactory</div>
+          <div class="desc">Factory base for creating OneCyber <code>DetectorExecutor</code> instances configured with detector DLLs and settings.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S6: STATEFUL ENGINE ====== -->
+    <div id="s6" class="sec-head ve-animate" style="--i:17">6 — Stateful Engine</div>
+
+    <div class="ve-card ve-card--domain-3 ve-animate" style="--i:18">
+      <div class="ve-card__label"><span class="dot"></span> Profile-Based Stateful Detection</div>
+      <p style="font-size:13px;color:var(--text-dim);margin-bottom:14px">
+        Maintains behavioral profiles over time. The <code>IProfileExecutionEngine</code> (from Cobra.Profiling)
+        updates profiles with incoming events and emits detection results when profile thresholds are met.
+      </p>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">ProfileBasedDetectionEngine</div>
+          <div class="desc">Implements <code>IDetectionEngine</code>. Creates event-to-ID mappings, updates profiles, and yields results for matching profile names.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">StatefulDetectionContent</div>
+          <div class="desc">Content definition mapping profile names to alert types. Loaded from <code>IContentProvider</code>.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S7: BASIC FIRST SEEN ====== -->
+    <div id="s7" class="sec-head ve-animate" style="--i:19">7 — BasicFirstSeen</div>
+
+    <div class="ve-card ve-card--domain-4 ve-animate" style="--i:20">
+      <div class="ve-card__label"><span class="dot"></span> First-Seen Evaluation</div>
+      <p style="font-size:13px;color:var(--text-dim);margin-bottom:14px">
+        Determines whether an entity-event combination is being seen for the first time within a configurable
+        lookback window. Uses Redis with Lua scripts for atomic operations and an in-memory LRU cache for throttling.
+      </p>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">BasicFirstSeenEvaluator</div>
+          <div class="desc">Primary implementation. Redis Lua script atomically checks/sets first-seen state. Local <code>FirstSeenCache</code> throttles duplicate requests.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">InMemoryBasicFirstSeenEvaluator</div>
+          <div class="desc">In-memory-only implementation for testing and scenarios where Redis is unavailable.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">FirstSeenCache</div>
+          <div class="desc">Local LRU cache (20K entries) storing first-seen event IDs and last-event timestamps to reduce Redis round-trips.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">BasicFirstSeenObservationStore</div>
+          <div class="desc">OneCyber <code>IObservationStore</code> adapter that uses first-seen evaluation to store/retrieve observations.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S8: PROFILING ====== -->
+    <div id="s8" class="sec-head ve-animate" style="--i:21">8 — Profiling</div>
+
+    <div class="ve-card ve-card--domain-5 ve-animate" style="--i:22">
+      <div class="ve-card__label"><span class="dot"></span> Profile Engine Subsystem</div>
+      <p style="font-size:13px;color:var(--text-dim);margin-bottom:14px">
+        Manages behavioral profiling engines that update entity profiles with each event batch. Includes a
+        OneCyber-based profiling variant and a profile-store-backed observation store.
+      </p>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">ProfileEngineManager</div>
+          <div class="desc">Orchestrates all <code>IProfileEngine</code> instances in parallel with the same error-handling pattern as <code>DetectionEngineManager</code>.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">OneCyberProfileEngine</div>
+          <div class="desc">Extends <code>OneCyberEngine</code> to run profiling detectors and store resulting observations.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">ProfileStoreObservationStore</div>
+          <div class="desc">Implements <code>IObservationStore</code> backed by the profiling data store for persistent observation state.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S9: TELEMETRY ====== -->
+    <div id="s9" class="sec-head ve-animate" style="--i:23">9 — Telemetry &amp; Instrumentation</div>
+
+    <div class="ve-card ve-card--orange ve-animate" style="--i:24">
+      <div class="ve-card__label"><span class="dot"></span> Observability</div>
+      <p style="font-size:13px;color:var(--text-dim);margin-bottom:14px">
+        Every engine uses <code>System.Diagnostics.ActivitySource</code> for distributed tracing,
+        <code>System.Diagnostics.Metrics.Meter</code> for custom counters, and
+        <code>ThrottledLogger</code> to prevent log flooding.
+      </p>
+      <div class="ve-inner-grid">
+        <div class="ve-inner-card">
+          <div class="title">KQL Telemetry</div>
+          <div class="desc"><code>IKqlResultMetricReporter</code> reports per-detector execution results. Metric tags track alert types, detector names, and outcomes.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">OneCyber Telemetry</div>
+          <div class="desc"><code>IOneCyberResultMetricReporter</code> with rich tags: detector execution results, observation types, observation names, and detection counts.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">BasicFirstSeen Telemetry</div>
+          <div class="desc">Typed counters for throttled requests and Redis failures, partitioned by first-seen name and failure reason.</div>
+        </div>
+        <div class="ve-inner-card">
+          <div class="title">MetricReporterConfiguration</div>
+          <div class="desc">Shared configuration record controlling metric reporting behavior across all engines.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== S10: DEPENDENCIES ====== -->
+    <div id="s10" class="sec-head ve-animate" style="--i:25">10 — Dependencies</div>
+
+    <div class="ve-card ve-animate" style="--i:26">
+      <div class="ve-card__label"><span class="dot" style="background:var(--text-dim)"></span> Project &amp; Package References</div>
+
+      <div style="font-size:13px;font-weight:600;margin-bottom:8px">Project References</div>
+      <div class="ve-table-wrap" style="margin-bottom:16px">
+        <table class="ve-table">
+          <thead><tr><th>Project</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><a href="vscode://file/D:/git/Rome-Detection-Cobra/Cobra.Core/src/Cobra.Core/Cobra.Core.csproj" class="ve-file-link">Cobra.Core</a></td>
+              <td>Core interfaces (<code>IDetectionEngine</code>, <code>IProfileEngine</code>), schemas (<code>InternalEvent</code>, <code>DetectionResult</code>), converters, instrumentation</td>
+            </tr>
+            <tr>
+              <td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Profiling/Cobra.Profiling.csproj" class="ve-file-link">Cobra.Profiling</a></td>
+              <td>Profile execution engine (<code>IProfileExecutionEngine</code>) and domain models for stateful detection</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="font-size:13px;font-weight:600;margin-bottom:8px">NuGet Packages</div>
+      <div class="ve-table-wrap">
+        <table class="ve-table">
+          <thead><tr><th>Package</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>Microsoft.Azure.Security.Detection.AlertContracts</code></td><td>Security alert metadata constants and contracts</td></tr>
+            <tr><td><code>Microsoft.Cyber.ObservationDetection</code></td><td>OneCyber observation detection framework (DetectorExecutor, IObservationStore)</td></tr>
+            <tr><td><code>Microsoft.Cyber.ObservationDetectors</code></td><td>OneCyber detector implementations</td></tr>
+            <tr><td><code>Microsoft.Extensions.Logging</code></td><td>Logging abstractions (ILoggerFactory, ILogger)</td></tr>
+            <tr><td><code>Microsoft.Wcd.Detection.EngineUtilities</code></td><td>Detection engine utility classes</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ====== S11: FILE INVENTORY ====== -->
+    <div id="s11" class="sec-head ve-animate" style="--i:27">11 — File Inventory</div>
+
+    <details class="ve-collapsible ve-animate" style="--i:28" open>
+      <summary>Root &amp; Engine Managers (2 files)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/DetectionEngineManager.cs" class="ve-file-link">DetectionEngineManager.cs</a></td><td class="num">138</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Cobra.Engine.csproj" class="ve-file-link">Cobra.Engine.csproj</a></td><td class="num">22</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="ve-collapsible ve-animate" style="--i:29">
+      <summary>Kql/ — KQL Detection Engine (16 files)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetectionEngine.cs" class="ve-file-link">KqlDetectionEngine.cs</a></td><td class="num">110</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetectorExecutor.cs" class="ve-file-link">KqlDetectorExecutor.cs</a></td><td class="num">71</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetectorFactory.cs" class="ve-file-link">KqlDetectorFactory.cs</a></td><td class="num">38</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetector.cs" class="ve-file-link">KqlDetector.cs</a></td><td class="num">63</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetectionEngineConfiguration.cs" class="ve-file-link">KqlDetectionEngineConfiguration.cs</a></td><td class="num">23</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetectionResult.cs" class="ve-file-link">KqlDetectionResult.cs</a></td><td class="num">26</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/KqlDetectorResult.cs" class="ve-file-link">KqlDetectorResult.cs</a></td><td class="num">14</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/IKqlDetector.cs" class="ve-file-link">IKqlDetector.cs</a></td><td class="num">27</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/IKqlDetectorExecutor.cs" class="ve-file-link">IKqlDetectorExecutor.cs</a></td><td class="num">20</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/IKqlDetectorFactory.cs" class="ve-file-link">IKqlDetectorFactory.cs</a></td><td class="num">21</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/Telemetry/KqlResultMetricReporter.cs" class="ve-file-link">Telemetry/KqlResultMetricReporter.cs</a></td><td class="num">91</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/Telemetry/IKqlResultMetricReporter.cs" class="ve-file-link">Telemetry/IKqlResultMetricReporter.cs</a></td><td class="num">18</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/Telemetry/NoOpKqlResultMetricReporter.cs" class="ve-file-link">Telemetry/NoOpKqlResultMetricReporter.cs</a></td><td class="num">16</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/Telemetry/KqlDetectionResultsMetricTags.cs" class="ve-file-link">Telemetry/KqlDetectionResultsMetricTags.cs</a></td><td class="num">19</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/Telemetry/KqlDetectorExecutorMetricTags.cs" class="ve-file-link">Telemetry/KqlDetectorExecutorMetricTags.cs</a></td><td class="num">25</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Kql/Telemetry/KqlTagNames.cs" class="ve-file-link">Telemetry/KqlTagNames.cs</a></td><td class="num">26</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="ve-collapsible ve-animate" style="--i:30">
+      <summary>OneCyber/ — Observation-Based Engine (17 files)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/OneCyberEngine.cs" class="ve-file-link">OneCyberEngine.cs</a></td><td class="num">117</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/OneCyberDetectionEngine.cs" class="ve-file-link">OneCyberDetectionEngine.cs</a></td><td class="num">62</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/ObservationToDetectionResultConverter.cs" class="ve-file-link">ObservationToDetectionResultConverter.cs</a></td><td class="num">203</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/OneCyberDetectionDetectorExecutorFactory.cs" class="ve-file-link">OneCyberDetectionDetectorExecutorFactory.cs</a></td><td class="num">39</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/OneCyberDetectorExecutorFactoryBase.cs" class="ve-file-link">OneCyberDetectorExecutorFactoryBase.cs</a></td><td class="num">57</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/OneCyberDetectionEngineConfiguration.cs" class="ve-file-link">OneCyberDetectionEngineConfiguration.cs</a></td><td class="num">12</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/OneCyberEngineConfiguration.cs" class="ve-file-link">OneCyberEngineConfiguration.cs</a></td><td class="num">44</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/IObservationToDetectionResultConverter.cs" class="ve-file-link">IObservationToDetectionResultConverter.cs</a></td><td class="num">22</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/IOneCyberDetectorExecutorFactory.cs" class="ve-file-link">IOneCyberDetectorExecutorFactory.cs</a></td><td class="num">21</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/OneCyberDetectionResultMetricReporter.cs" class="ve-file-link">Telemetry/OneCyberDetectionResultMetricReporter.cs</a></td><td class="num">197</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/IOneCyberResultMetricReporter.cs" class="ve-file-link">Telemetry/IOneCyberResultMetricReporter.cs</a></td><td class="num">21</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/NoOpOneCyberResultMetricReporter.cs" class="ve-file-link">Telemetry/NoOpOneCyberResultMetricReporter.cs</a></td><td class="num">19</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/OneCyberDetectionResultMetricTags.cs" class="ve-file-link">Telemetry/OneCyberDetectionResultMetricTags.cs</a></td><td class="num">25</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/OneCyberMetricTags.cs" class="ve-file-link">Telemetry/OneCyberMetricTags.cs</a></td><td class="num">43</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/OneCyberObservationNameMetricTags.cs" class="ve-file-link">Telemetry/OneCyberObservationNameMetricTags.cs</a></td><td class="num">36</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/OneCyberObservationTypeMetricTags.cs" class="ve-file-link">Telemetry/OneCyberObservationTypeMetricTags.cs</a></td><td class="num">36</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/OneCyber/Telemetry/OneCyberTagNames.cs" class="ve-file-link">Telemetry/OneCyberTagNames.cs</a></td><td class="num">51</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="ve-collapsible ve-animate" style="--i:31">
+      <summary>Stateful/ — Profile-Based Detection (2 files)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Stateful/ProfileBasedDetectionEngine.cs" class="ve-file-link">ProfileBasedDetectionEngine.cs</a></td><td class="num">110</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Stateful/StatefulDetectionEngineConfiguration.cs" class="ve-file-link">StatefulDetectionEngineConfiguration.cs</a></td><td class="num">22</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="ve-collapsible ve-animate" style="--i:32">
+      <summary>BasicFirstSeen/ — First-Seen Evaluation (9 files)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/BasicFirstSeenEvaluator.cs" class="ve-file-link">BasicFirstSeenEvaluator.cs</a></td><td class="num">229</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/InMemoryBasicFirstSeenEvaluator.cs" class="ve-file-link">InMemoryBasicFirstSeenEvaluator.cs</a></td><td class="num">67</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/FirstSeenCache.cs" class="ve-file-link">FirstSeenCache.cs</a></td><td class="num">105</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/BasicFirstSeenLuaScripts.cs" class="ve-file-link">BasicFirstSeenLuaScripts.cs</a></td><td class="num">87</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/IBasicFirstSeenEvaluator.cs" class="ve-file-link">IBasicFirstSeenEvaluator.cs</a></td><td class="num">20</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/OneCyber/BasicFirstSeenObservationStore.cs" class="ve-file-link">OneCyber/BasicFirstSeenObservationStore.cs</a></td><td class="num">114</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/Telemetry/BasicFirstSeenTagNames.cs" class="ve-file-link">Telemetry/BasicFirstSeenTagNames.cs</a></td><td class="num">21</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/Telemetry/PerFirstSeenNameMetricTags.cs" class="ve-file-link">Telemetry/PerFirstSeenNameMetricTags.cs</a></td><td class="num">19</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/BasicFirstSeen/Telemetry/RedisFailuresMetricTags.cs" class="ve-file-link">Telemetry/RedisFailuresMetricTags.cs</a></td><td class="num">19</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="ve-collapsible ve-animate" style="--i:33">
+      <summary>Profiling/ — Profile Engine (6 files)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Profiling/ProfileEngineManager.cs" class="ve-file-link">ProfileEngineManager.cs</a></td><td class="num">116</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Profiling/OneCyber/OneCyberProfileEngine.cs" class="ve-file-link">OneCyber/OneCyberProfileEngine.cs</a></td><td class="num">52</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Profiling/OneCyber/OneCyberProfilingDetectorExecutorFactory.cs" class="ve-file-link">OneCyber/OneCyberProfilingDetectorExecutorFactory.cs</a></td><td class="num">40</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Profiling/OneCyber/OneCyberProfilingEngineConfiguration.cs" class="ve-file-link">OneCyber/OneCyberProfilingEngineConfiguration.cs</a></td><td class="num">14</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Profiling/OneCyber/OneCyberProfilingResultMetricReporter.cs" class="ve-file-link">OneCyber/OneCyberProfilingResultMetricReporter.cs</a></td><td class="num">119</td></tr>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Profiling/OneCyber/ProfileStoreObservationStore.cs" class="ve-file-link">OneCyber/ProfileStoreObservationStore.cs</a></td><td class="num">98</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="ve-collapsible ve-animate" style="--i:34">
+      <summary>Telemetry/ — Shared (1 file)</summary>
+      <div class="ve-collapsible__body">
+        <div class="ve-table-wrap">
+          <table class="ve-table">
+            <thead><tr><th>File</th><th class="num">Lines</th></tr></thead>
+            <tbody>
+              <tr><td><a href="vscode://file/D:/git/Rome-Detection-Cobra/src/Cobra.Engine/Telemetry/MetricReporterConfiguration.cs" class="ve-file-link">MetricReporterConfiguration.cs</a></td><td class="num">16</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <!-- ====== DESIGN PRINCIPLES CALLOUT ====== -->
+    <div class="ve-callout ve-card ve-card--recessed ve-animate" style="--i:35">
+      <strong>Design Principles.</strong> The engine layer follows a <em>Strategy + Composite</em> pattern —
+      each detection engine is a strategy implementing <code>IDetectionEngine</code>, and the
+      <code>DetectionEngineManager</code> composes them into a parallel pipeline.
+      All engines use constructor-injected dependencies (DI-friendly), <code>ActivitySource</code>
+      tracing, and the <code>ThrottledLogger</code> pattern to prevent log floods during
+      high-throughput event processing. Retriable exceptions are aggregated and re-thrown to allow
+      upstream retry logic.
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /wrap -->
+
+<script>
+(function() {
+  const toc = document.getElementById('toc');
+  const links = toc.querySelectorAll('a');
+  const sections = [];
+
+  links.forEach(link => {
+    const id = link.getAttribute('href').slice(1);
+    const el = document.getElementById(id);
+    if (el) sections.push({ id, el, link });
+  });
+
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        const match = sections.find(s => s.el === entry.target);
+        if (match) {
+          match.link.classList.add('active');
+          if (window.innerWidth <= 1000) {
+            match.link.scrollIntoView({
+              behavior: 'smooth', block: 'nearest', inline: 'center'
+            });
+          }
+        }
+      }
+    });
+  }, { rootMargin: '-10% 0px -80% 0px' });
+
+  sections.forEach(s => observer.observe(s.el));
+
+  links.forEach(link => {
+    link.addEventListener('click', e => {
+      e.preventDefault();
+      const id = link.getAttribute('href').slice(1);
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        history.replaceState(null, '', '#' + id);
+      }
+    });
+  });
+})();
+</script>
+
+</body>
+</html>
