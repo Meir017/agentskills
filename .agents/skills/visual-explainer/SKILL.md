@@ -124,15 +124,28 @@ Before writing HTML, commit to a direction. Don't default to "dark theme with bl
 
 **Service or library?** If the codebase is a service (has HTTP endpoints, middleware pipeline, `Program.cs` with `WebApplication.CreateBuilder` or `Host.CreateBuilder`), use the service-report flow. If it's a library (exposes a public API surface, is consumed as a NuGet package, has no host builder), use the library-report flow. Mixed projects (e.g., a library that also ships a host) — pick the dominant concern or generate both reports.
 
-**What aesthetic?** Pick one and commit:
-- Monochrome terminal (green/amber on black, monospace everything)
-- Editorial (serif headlines, generous whitespace, muted palette)
-- Blueprint (technical drawing feel, grid lines, precise)
-- Neon dashboard (saturated accents on deep dark, glowing edges)
-- Paper/ink (warm cream background, sketchy borders, informal feel)
-- IDE-inspired (borrow a real color scheme: Dracula, Nord, Catppuccin, Solarized, Gruvbox, One Dark)
-- Data-dense (small type, tight spacing, maximum information)
-- Gradient mesh (bold gradients, glassmorphism, modern SaaS feel)
+**Visual is always default.** Even essays, blog posts, and articles get visual treatment — extract structure into cards, diagrams, grids, tables.
+
+Prose patterns (lead paragraphs, pull quotes, callout boxes) are **accent elements** within visual pages, not a separate mode. Use them to highlight key points or provide breathing room, but the page structure remains visual.
+
+For prose accents, see "Prose Page Elements" in `./references/css-patterns.md`. For everything else, use the standard freeform approach with aesthetic directions below.
+
+**What aesthetic?** Pick one and commit. The constrained aesthetics (Blueprint, Editorial, Paper/ink) are safer — they have specific requirements that prevent generic output. The flexible ones (IDE-inspired) require more discipline.
+
+**Constrained aesthetics (prefer these):**
+- Blueprint (technical drawing feel, subtle grid background, deep slate/blue palette, monospace labels, precise borders)
+- Editorial (serif headlines like Instrument Serif or Crimson Pro, generous whitespace, muted earth tones or deep navy + gold)
+- Paper/ink (warm cream `#faf7f5` background, terracotta/sage accents, informal feel)
+- Monochrome terminal (green/amber on near-black, monospace everything, CRT glow optional)
+
+**Flexible aesthetics (use with caution):**
+- IDE-inspired (borrow a real, named color scheme: Dracula, Nord, Catppuccin Mocha/Latte, Solarized Dark/Light, Gruvbox, One Dark, Rosé Pine) — commit to the actual palette, don't approximate
+- Data-dense (small type, tight spacing, maximum information, muted colors)
+
+**Explicitly forbidden:**
+- Neon dashboard (cyan + magenta + purple on dark) — always produces AI slop
+- Gradient mesh (pink/purple/cyan blobs) — too generic
+- Any combination of Inter font + violet/indigo accents + gradient text
 
 Vary the choice each time. If the last diagram was dark and technical, make the next one light and editorial. The swap test: if you replaced your styling with a generic dark theme and nobody would notice the difference, you haven't designed anything.
 
@@ -144,6 +157,8 @@ Vary the choice each time. If the last diagram was dark and technical, make the 
 - For text-heavy architecture overviews (card content matters more than topology): read `./assets/architecture.html`
 - For flowcharts, sequence diagrams, ER, state machines, mind maps: read `./assets/mermaid-flowchart.html`
 - For data tables, comparisons, audits, feature matrices: read `./assets/data-table.html`
+- For slide deck presentations (when `--slides` flag is present or `/generate-slides` is invoked): read `./assets/slide-deck.html` and `./references/slide-patterns.md`
+- For prose-heavy publishable pages (READMEs, articles, blog posts, essays): read the "Prose Page Elements" section in `./references/css-patterns.md` and "Typography by Content Voice" in `./references/libraries.md`
 
 **For the base page shell and component classes**, read `./references/base-structure.md`. Every diagram — regardless of type — follows this canonical structure: CSS reset, CSS variable contract, `.ve-animate` animation class, 36px h1 typography, and `ve-*` namespaced component classes. Read it before generating any HTML.
 
@@ -284,6 +299,46 @@ Vertical or horizontal timeline with a central line (CSS pseudo-element). Phase 
 ### Dashboard / Metrics Overview
 Card grid layout. Hero numbers large and prominent. Sparklines via inline SVG `<polyline>`. Progress bars via CSS `linear-gradient` on a div. For real charts (bar, line, pie), use **Chart.js via CDN** (see `./references/libraries.md`). KPI cards with trend indicators (up/down arrows, percentage deltas).
 
+## Slide Deck Mode
+
+Generate magazine-quality slide deck presentations as self-contained HTML files. Use **only when explicitly requested** — `/generate-slides`, `--slides` flag on an existing prompt, or natural language like "as a slide deck." Never auto-select slide format.
+
+**Before generating**, read `./assets/slide-deck.html` (reference template demonstrating all 10 slide types) and `./references/slide-patterns.md` (engine CSS, layouts, transitions, presets).
+
+### Slide Types
+
+| Type | Use for | Layout |
+|------|---------|--------|
+| Title | Opening slide | Centered display text + subtitle |
+| Section Divider | New topic transitions | Large section number + heading |
+| Content | Text + bullet points | Heading + body, optional aside |
+| Split | Two-column comparisons | 50/50 or 60/40 grid |
+| Diagram | Mermaid charts | Full-width diagram with caption |
+| Dashboard | KPI metrics | Card grid with hero numbers |
+| Table | Structured data | Scrollable table with header |
+| Code | Code snippets | Mono code block with file header |
+| Quote | Key insights | Large serif italic with attribution |
+| Full-Bleed | Visual impact | Background image or gradient fills viewport |
+
+### Slide Routing
+
+When `--slides` is detected or `/generate-slides` is invoked:
+1. Read `./assets/slide-deck.html` and `./references/slide-patterns.md`
+2. Plan the deck (inventory → map → layout → images) per the planning workflow in slide-patterns.md
+3. Pick a preset: Midnight Editorial, Warm Signal, Terminal Mono, or Swiss Clean
+4. Typography is 2–3× larger than scrollable pages (80–120px display, 28–48px headings, 16–24px body)
+5. Include the SlideEngine JS for keyboard/touch/wheel navigation, progress bar, and nav dots
+6. Use cinematic transitions (fade + translateY + scale on entrance)
+7. Vary composition across slides — don't repeat the same layout three times in a row
+
+### Visual Richness
+
+- **Per-slide background variation**: Shift gradient direction or glow position on each slide
+- **Decorative SVG accents**: Corner marks, divider lines, quote marks — lightweight visual interest
+- **Proactive imagery**: If `surf` CLI is available, generate images for title and full-bleed slides
+- **Mermaid at presentation scale**: Use fontSize 18px, 2px edges, max 8 nodes per diagram
+- **autoFit()**: Post-render function auto-scales Mermaid SVGs, KPI values, and long quotes
+
 ## File Path Links
 
 When the generated HTML references local file paths (source files, configs, scripts, etc.), render them as **clickable VS Code links** using the `vscode://file/<absolute-path>` URI scheme. This lets the user click a file reference and jump straight into their editor.
@@ -311,6 +366,47 @@ When the generated HTML references local file paths (source files, configs, scri
   opacity: 0.6;
 }
 ```
+
+## Prose Accent Elements
+
+Prose patterns (lead paragraphs, pull quotes, callout boxes) are **accent elements** within visual pages. Use them to highlight key points or provide breathing room between diagram-heavy sections. They are not a separate mode — the page structure remains visual.
+
+**When to use:**
+- **Lead paragraph**: Opening of a major section — larger text that draws the reader in
+- **Pull quote**: Highlight a key insight or decision that readers might skim past
+- **Callout boxes**: Warnings, tips, backward-compatibility notes — anything that needs visual separation from the flow
+- **Section dividers**: Between major topic shifts within the same page
+
+**When NOT to use**: Don't turn a technical diagram page into a blog post. If the page is primarily about architecture or data, keep prose minimal and use cards/tables instead.
+
+See `./references/css-patterns.md` → "Prose Page Elements" for CSS patterns.
+
+## Documentation
+
+When generating pages that document C#/.NET features, APIs, or architecture, map content types to visual treatments:
+
+| Content type | Visual treatment |
+|---|---|
+| Feature descriptions | Cards with accent borders, grouped by category |
+| Step-by-step workflows | Mermaid flowchart or CSS pipeline with numbered steps |
+| API reference | Data table with method signatures, parameters, return types |
+| Configuration options | Two-column table: setting → description + default value |
+| Comparison (before/after) | Side-by-side panels with colored headers |
+| Migration guides | Timeline or numbered step cards with code snippets |
+| Decision logs | Cards with decision, rationale, and alternatives |
+
+## Implementation Plans
+
+When generating pages that show implementation plans for C#/.NET features:
+
+- **Don't dump full files** — show structure with function/method signatures and brief inline comments
+- **Key snippets only** — 10-20 line C# code blocks that demonstrate the pattern, not the full implementation
+- **Use pseudocode for complex logic** — real code for API surface (interfaces, DTOs, service contracts)
+- **State machines for behavior** — if the feature has multiple modes or states, use a Mermaid stateDiagram or flowchart
+- **Edge case tables** — tabular format with scenario, expected behavior, and handling approach
+- **Code blocks must preserve whitespace** — always use `white-space: pre-wrap` and `word-break: break-word`
+
+See the "Code Blocks" section in `./references/css-patterns.md` for patterns.
 
 ## File Structure
 
@@ -364,6 +460,75 @@ node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/your-
 The validator auto-detects report type (library vs service) or you can specify `--type=library` or `--type=service`.
 
 This checks: required section IDs, sidebar TOC, CSS variable contract, Monaco editor presence, VS Code file links, dark theme support, and Mermaid zoom controls. Fix any reported issues before delivering.
+
+## Anti-Patterns (AI Slop)
+
+These patterns are explicitly forbidden. They signal "AI-generated template" and undermine the skill's purpose of producing distinctive, high-quality diagrams. Review every generated page against this list.
+
+### Typography
+
+**Forbidden fonts as primary `--font-body`:**
+- Inter — the single most overused AI default
+- Roboto, Arial, Helvetica — generic system fallbacks promoted to primary
+- system-ui, sans-serif alone — no character, no intent
+
+**Required:** Pick from the font pairings in `./references/libraries.md`. Every generation should use a different pairing from the last.
+
+### Color Palette
+
+**Forbidden accent colors:**
+- Indigo-500/violet-500 (`#8b5cf6`, `#7c3aed`, `#a78bfa`) — Tailwind's default purple range
+- The cyan + magenta + pink neon gradient combination (`#06b6d4` → `#d946ef` → `#f472b6`)
+- Any palette that could be described as "Tailwind defaults with purple/pink/cyan accents"
+
+**Forbidden color effects:**
+- Gradient text on headings (`background: linear-gradient(...); background-clip: text;`) — this screams AI-generated
+- Animated glowing box-shadows on cards (`box-shadow: 0 0 20px var(--glow); animation: glow 2s...`)
+- Multiple overlapping radial glows in accent colors creating a "neon haze"
+
+**Required:** Build palettes from the reference templates (terracotta/sage, teal/cyan, rose/cranberry, slate/blue) or derive from real IDE themes (Dracula, Nord, Solarized, Gruvbox, Catppuccin). Accents should feel intentional, not default.
+
+### Section Headers
+
+**Forbidden:**
+- Emoji icons in section headers (🏗️, ⚙️, 📁, 💻, 📅, 🔗, ⚡, 🔧, 📦, 🚀, etc.)
+- Section headers that all use the same icon-in-rounded-box pattern
+
+**Required:** Use styled monospace labels with colored dot indicators (see `.section-label` in templates), numbered badges (`section__num` pattern), or asymmetric section dividers. If an icon is genuinely needed, use an inline SVG that matches the palette — not emoji.
+
+### Layout & Hierarchy
+
+**Forbidden:**
+- Perfectly centered everything with uniform padding
+- All cards styled identically with the same border-radius, shadow, and spacing
+- Every section getting equal visual treatment — no hero/primary vs. secondary distinction
+- Symmetric layouts where left and right halves mirror each other
+
+**Required:** Vary visual weight. Hero sections should dominate (larger type, more padding, accent-tinted background). Reference sections should feel compact. Use the depth tiers (hero → elevated → default → recessed). Asymmetric layouts create interest.
+
+### Template Patterns
+
+**Forbidden:**
+- Three-dot window chrome (red/yellow/green dots) on code blocks — this is a cliché
+- KPI cards where every metric has identical gradient text treatment
+- "Neon Dashboard" as an aesthetic choice — it always produces generic results
+- Gradient meshes with pink/purple/cyan blobs in the background
+
+**Required:** Code blocks use a simple header with filename or language label. KPI cards vary by importance — hero numbers for the primary metric, subdued treatment for supporting metrics. Pick aesthetics with natural constraints: Blueprint (must feel technical/precise), Editorial (must have generous whitespace and serif typography), Paper/ink (must feel warm and informal).
+
+### The Slop Test
+
+Before delivering, apply this test: **Would a developer looking at this page immediately think "AI generated this"?** The telltale signs:
+
+1. Inter or Roboto font with purple/violet gradient accents
+2. Every heading has `background-clip: text` gradient
+3. Emoji icons leading every section
+4. Glowing cards with animated shadows
+5. Cyan-magenta-pink color scheme on dark background
+6. Perfectly uniform card grid with no visual hierarchy
+7. Three-dot code block chrome
+
+If two or more of these are present, the page is slop. Regenerate with a different aesthetic direction — Editorial, Blueprint, Paper/ink, or a specific IDE theme. These constrained aesthetics are harder to mess up because they have specific visual requirements that prevent defaulting to generic patterns.
 
 ## Library Reports
 

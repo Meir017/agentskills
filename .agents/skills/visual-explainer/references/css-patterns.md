@@ -160,6 +160,89 @@ The fundamental building block. A colored card representing a system component, 
 }
 ```
 
+## Code Blocks
+
+Code blocks need explicit whitespace preservation and a max-height constraint. Without these, code runs together and long files overwhelm the page.
+
+### Basic Pattern
+
+```css
+.code-block {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  /* CRITICAL: preserve line breaks and indentation */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Constrain height for long code */
+.code-block--scroll {
+  max-height: 400px;
+  overflow-y: auto;
+}
+```
+
+```html
+<pre class="code-block code-block--scroll"><code>// Your code here
+public class MyService
+{
+    private readonly ILogger _logger;
+}</code></pre>
+```
+
+### File Header Pattern
+
+Show code with a filename header:
+
+```css
+.code-file {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.code-file__header {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--surface) 80%, var(--accent) 20%);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.code-file pre {
+  margin: 0;
+  padding: 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+```
+
+```html
+<div class="code-file">
+  <div class="code-file__header">Program.cs</div>
+  <pre><code>var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddControllers();</code></pre>
+</div>
+```
+
+### Implementation Plan Guidance
+
+When generating pages that show implementation plans or feature specs, don't dump full file contents into code blocks. Instead show the structure:
+- Function/method signatures with brief inline comments
+- Key 10-20 line snippets that demonstrate the pattern
+- Pseudocode for complex logic, real code for API surface
+
 ## Overflow Protection
 
 Grid and flex children default to `min-width: auto`, which prevents them from shrinking below their content width. Long text, inline code badges, and non-wrapping elements will blow out containers.
@@ -228,6 +311,41 @@ li::before {
   left: 0;
 }
 ```
+
+### List markers overlapping container borders
+
+When lists appear inside bordered containers (`.ve-card`, `.callout`, etc.), default `list-style-position: outside` places the bullet/number outside the padding box. If the container has no left padding, markers clip or overlap the border.
+
+**Solution 1 — Move markers inside:**
+```css
+.ve-card ul, .ve-card ol {
+  list-style-position: inside;
+}
+```
+
+**Solution 2 — Add padding (preserves hanging indent):**
+```css
+.ve-card ul, .ve-card ol {
+  padding-left: 2em;
+}
+```
+
+**Solution 3 — Custom markers with absolute positioning** (most control):
+```css
+.ve-card li {
+  list-style: none;
+  padding-left: 1.5em;
+  position: relative;
+}
+.ve-card li::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+}
+```
+
+Rule of thumb: use `list-style-position: inside` or `padding-left: 2em` for lists in bordered containers.
 
 ## Mermaid Zoom Controls
 
@@ -487,6 +605,33 @@ document.getElementById('focus-overlay')?.addEventListener('click', function(e) 
 Zoom state is stored as a `{ scale, x, y }` object on the `.mermaid-inner` wrapper, applied via `translate(…) scale(…)`. Scroll-to-zoom requires Ctrl/Cmd+scroll to avoid hijacking normal page scroll. Click-and-drag panning on `.mermaid-inner` activates only when zoomed in (scale > 1). Cursor changes to `grab`/`grabbing` to signal the behavior. The zoom range is capped at 0.3x–5x.
 
 The focus button (⛶) opens a fullscreen overlay with the SVG cloned at full width. Close with the × button, Esc key, or clicking outside the diagram. Body scroll is locked while the overlay is active.
+
+## Scaling Small Diagrams
+
+Complex Mermaid diagrams with 10+ nodes often render too small at default font size. Two solutions:
+
+**1. Increase font size in themeVariables:**
+```javascript
+themeVariables: {
+  fontSize: '18px', // or '20px' for very complex diagrams
+}
+```
+
+**2. CSS scale transform on the container:**
+```css
+.mermaid-inner svg {
+  transform: scale(1.2);
+  transform-origin: top center;
+}
+```
+
+Narrow vertical flowcharts must be centered, not left-aligned:
+```css
+.mermaid-inner {
+  display: flex;
+  justify-content: center;
+}
+```
 
 ## Grid Layouts
 
@@ -1285,3 +1430,230 @@ Small image floated beside a section. Use when the illustration supports but doe
 ```html
 <img class="accent-img" src="data:image/png;base64,..." alt="Descriptive alt text">
 ```
+
+## Prose Page Elements
+
+Patterns for reading-first content. Use as **accent elements** within visual pages — lead paragraphs, pull quotes, and callouts add breathing room to diagram-heavy layouts. They are not a separate mode.
+
+### Body Text Settings
+
+```css
+.prose {
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1.7;
+  max-width: 65ch;
+  color: var(--text);
+}
+```
+
+### Lead Paragraph
+
+First paragraph of a section, larger and bolder to draw the reader in:
+
+```css
+.lead {
+  font-size: 1.25em;
+  line-height: 1.5;
+  color: var(--text);
+  font-weight: 400;
+  margin-bottom: 1.5em;
+}
+
+/* Drop cap variant */
+.lead--drop-cap::first-letter {
+  float: left;
+  font-size: 3.5em;
+  line-height: 0.8;
+  font-weight: 700;
+  margin-right: 0.1em;
+  color: var(--accent);
+}
+```
+
+### Pull Quotes
+
+Prominent callout for key statements. Use sparingly — one per major section at most:
+
+```css
+/* Border-left variant */
+.pull-quote {
+  border-left: 3px solid var(--accent);
+  padding: 16px 24px;
+  margin: 2em 0;
+  font-size: 1.15em;
+  font-style: italic;
+  color: var(--text-dim);
+}
+
+/* Centered variant with quotation mark */
+.pull-quote--centered {
+  border-left: none;
+  text-align: center;
+  max-width: 50ch;
+  margin: 2em auto;
+  position: relative;
+  padding-top: 24px;
+}
+
+.pull-quote--centered::before {
+  content: '"';
+  font-size: 4em;
+  line-height: 1;
+  color: var(--accent-dim);
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+```
+
+### Section Dividers
+
+```css
+/* Simple horizontal rule */
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 3em 0;
+}
+
+/* Ornamental divider */
+.divider--ornament {
+  border: none;
+  text-align: center;
+  margin: 3em 0;
+}
+
+.divider--ornament::before {
+  content: '· · ·';
+  color: var(--text-dim);
+  letter-spacing: 0.5em;
+  font-size: 1.2em;
+}
+```
+
+### Article Hero
+
+Centered header pattern for editorial-style pages:
+
+```css
+.article-hero {
+  text-align: center;
+  max-width: 55ch;
+  margin: 0 auto 3em auto;
+  padding-top: 3em;
+}
+
+.article-hero h1 {
+  font-size: 2.5em;
+  line-height: 1.15;
+  margin-bottom: 0.5em;
+}
+
+.article-hero .subtitle {
+  font-size: 1.2em;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+```
+
+### Author Byline
+
+```css
+.byline {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-dim);
+  margin-top: 1em;
+}
+```
+
+### Callout Boxes
+
+Accent blocks for warnings, tips, and notes within prose:
+
+```css
+.callout {
+  border-left: 3px solid var(--callout-border, var(--accent));
+  background: var(--callout-bg, var(--accent-dim));
+  border-radius: 0 8px 8px 0;
+  padding: 16px 20px;
+  margin: 1.5em 0;
+}
+
+.callout--warning {
+  --callout-border: var(--node-c);
+  --callout-bg: color-mix(in srgb, var(--node-c) 10%, transparent);
+}
+
+.callout--danger {
+  --callout-border: #ef4444;
+  --callout-bg: color-mix(in srgb, #ef4444 10%, transparent);
+}
+
+.callout--success {
+  --callout-border: var(--node-b);
+  --callout-bg: color-mix(in srgb, var(--node-b) 10%, transparent);
+}
+
+.callout__title {
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--callout-border);
+}
+
+/* Lists inside callouts need padding fix */
+.callout ul, .callout ol {
+  padding-left: 1.5em;
+  margin: 8px 0 0 0;
+}
+```
+
+### Theme Toggle
+
+Use `data-theme` attribute for user-controllable light/dark modes:
+
+```css
+:root, [data-theme="light"] {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --text: #1c1917;
+  --text-dim: #78716c;
+  --border: #e7e5e4;
+  --accent: #0d9488;
+}
+
+[data-theme="dark"] {
+  --bg: #0c0a09;
+  --surface: #1c1917;
+  --text: #fafaf9;
+  --text-dim: #a8a29e;
+  --border: #292524;
+  --accent: #14b8a6;
+}
+```
+
+```javascript
+// Random initial theme
+const themes = ['light', 'dark'];
+document.documentElement.setAttribute('data-theme', themes[Math.floor(Math.random() * 2)]);
+
+// Toggle function
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme', current === 'light' ? 'dark' : 'light');
+}
+```
+
+### Prose Anti-Patterns
+
+Avoid these in reading-first content:
+- Body text smaller than 16px
+- Line-height below 1.5
+- Measure wider than 75ch (text spanning full viewport)
+- Pull quotes every other paragraph
+- Drop caps on every section
+- Busy background patterns behind text

@@ -7,7 +7,7 @@ This repository contains reusable agent skills.
 | Skill | What it does | Requirements | Details |
 |---|---|---|---|
 | `youtube-search` | Searches YouTube by query and returns structured JSON results (title, video ID, channel, duration, views, publish info, thumbnails, and URL). | Node.js 18+ and network access to YouTube | [Skill docs](.agents/skills/youtube-search/SKILL.md) |
-| `visual-explainer` | Generates beautiful, self-contained HTML pages for visualizing C# / .NET architecture, library internals, dependency graphs, and project structure. | Node.js 18+ (for validation script) | [Skill docs](.agents/skills/visual-explainer/SKILL.md) |
+| `visual-explainer` | Generates beautiful, self-contained HTML pages for visualizing C# / .NET architecture, library internals, dependency graphs, and project structure. Includes slide deck mode and anti-slop guardrails. | Node.js 18+ (for validation script) | [Skill docs](.agents/skills/visual-explainer/SKILL.md) |
 
 ## Skills in this repo
 
@@ -30,6 +30,7 @@ For full usage, options, output schema, and rendering guidance, see [`.agents/sk
 - Path: `.agents/skills/visual-explainer`
 - Validation script: `.agents/skills/visual-explainer/scripts/validate-diagram.mjs`
 - Reference templates: `.agents/skills/visual-explainer/assets/`
+- Prompt templates: `.agents/skills/visual-explainer/prompts/`
 - Example validation:
 
 ```bash
