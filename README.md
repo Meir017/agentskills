@@ -27,6 +27,8 @@ For full usage, options, output schema, and rendering guidance, see [`.agents/sk
 
 ### visual-explainer
 
+Inspired by [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer).
+
 - Path: `.agents/skills/visual-explainer`
 - Validation script: `.agents/skills/visual-explainer/scripts/validate-diagram.mjs`
 - Reference templates: `.agents/skills/visual-explainer/assets/`
