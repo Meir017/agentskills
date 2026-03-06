@@ -71,7 +71,7 @@ This skill is optimized for visualizing C# and .NET codebases. When analyzing or
 - **Access modifiers**: In class diagrams, use `+` public, `-` private, `#` protected, `~` internal as prefix markers on member lists.
 - **NuGet packages**: When referencing packages, show the package name in `<code>` tags styled with the accent color. Link to nuget.org when useful.
 - **Project files**: Reference `.csproj` files with VS Code links pointing to the project file, not the directory.
-- **HTTP method badges**: In endpoint tables, show HTTP methods as colored inline badges: GET (green), POST (accent), PUT (orange), DELETE (red). Use `.http-method` class pattern from `./assets/service-report.html`.
+- **HTTP method badges**: In endpoint `table` sections, show HTTP methods as colored inline badges: GET (green), POST (accent), PUT (orange), DELETE (red).
 - **Middleware ordering**: When showing middleware pipeline, always reflect the actual registration order from `Program.cs`. Incorrect ordering (e.g., auth after routing) is a critical visualization error.
 - **Configuration paths**: Show `appsettings.json` paths in `<code>` with colon separators (e.g., `Logging:LogLevel:Default`). Show environment variable overrides with double-underscore format (e.g., `Logging__LogLevel__Default`).
 
@@ -128,7 +128,7 @@ Before writing HTML, commit to a direction. Don't default to "dark theme with bl
 
 Prose patterns (lead paragraphs, pull quotes, callout boxes) are **accent elements** within visual pages, not a separate mode. Use them to highlight key points or provide breathing room, but the page structure remains visual.
 
-For prose accents, see "Prose Page Elements" in `./references/css-patterns.md`. For everything else, use the standard freeform approach with aesthetic directions below.
+For prose accents, use `callout` and `markdown` section types. For everything else, use the standard template workflow with aesthetic directions below.
 
 **What aesthetic?** Pick one and commit. The constrained aesthetics (Blueprint, Editorial, Paper/ink) are safer — they have specific requirements that prevent generic output. The flexible ones (IDE-inspired) require more discipline.
 
@@ -149,50 +149,64 @@ For prose accents, see "Prose Page Elements" in `./references/css-patterns.md`. 
 
 Vary the choice each time. If the last diagram was dark and technical, make the next one light and editorial. The swap test: if you replaced your styling with a generic dark theme and nobody would notice the difference, you haven't designed anything.
 
-### 2. Structure
+### 2. Structure — Template-Based Workflow
 
-**Read the reference template** before generating. Don't memorize it — read it each time to absorb the patterns.
-- For **library reports** (.NET library analysis, NuGet package walkthroughs): read `./assets/library-report.html` — template with sidebar TOC, Monaco Editor code viewer, and VS Code file links. Sections: overview, architecture, components, code-sample, design-principles, alternatives, file-inventory.
-- For **service reports** (ASP.NET Core APIs, gRPC services, background workers): read `./assets/service-report.html` — template with sidebar TOC, Monaco Editor, VS Code file links, Mermaid request-flow diagram, middleware pipeline, endpoint table. Sections: overview, request-flow, endpoints, middleware, code-sample, configuration, file-inventory.
-- For text-heavy architecture overviews (card content matters more than topology): read `./assets/architecture.html`
-- For flowcharts, sequence diagrams, ER, state machines, mind maps: read `./assets/mermaid-flowchart.html`
-- For data tables, comparisons, audits, feature matrices: read `./assets/data-table.html`
-- For slide deck presentations (when `--slides` flag is present or `/generate-slides` is invoked): read `./assets/slide-deck.html` and `./references/slide-patterns.md`
-- For prose-heavy publishable pages (READMEs, articles, blog posts, essays): read the "Prose Page Elements" section in `./references/css-patterns.md` and "Typography by Content Voice" in `./references/libraries.md`
+**Use the template.** All diagrams are generated using the HTML template at `./assets/template.html`. Your job is to produce a **JSON data object** — the template handles all CSS, JS, rendering, and interactivity.
 
-**For the base page shell and component classes**, read `./references/base-structure.md`. Every diagram — regardless of type — follows this canonical structure: CSS reset, CSS variable contract, `.ve-animate` animation class, 36px h1 typography, and `ve-*` namespaced component classes. Read it before generating any HTML.
+**Read the section types reference** at `./references/section-types.md` before composing your JSON. It documents every supported section type with its schema, examples, and composition guidelines.
 
-**For curated color palettes**, read `./references/palette-registry.md`. Pick one of the 6 pre-designed palettes instead of inventing colors from scratch. Each palette provides the full CSS variable contract for both light and dark themes.
+**How to generate:**
+1. Copy `./assets/template.html` to the output location (e.g., `diagrams/my-report.html`)
+2. Replace the `const DATA = {...};` line with your JSON payload
+3. The HTML file is self-contained — opens in any browser with no build step
 
-**For CSS/layout patterns and SVG connectors**, read `./references/css-patterns.md`.
+**Choosing a palette:** Set `"palette"` in the JSON to one of the 6 named palettes. See `./references/palette-registry.md` for visual reference.
 
-**Navigation: always use sidebar TOC.** For any page with 4+ sections, use the sticky sidebar TOC pattern from `./references/responsive-nav.md` — `<nav class="toc">` as the first child of `.wrap`, with scroll-spy active highlighting. On mobile (<1000px) it collapses to a horizontal sticky bar. **Never** use top nav bars, inline section links, or alternative nav class names like `section-nav` or `ve-nav`.
-
-**Choosing a rendering approach:**
-
-| Diagram type | Approach | Why |
+| Palette | Vibe | Use for |
 |---|---|---|
-| Architecture (text-heavy) | CSS Grid cards + flow arrows | Rich card content (descriptions, code, tool lists) needs CSS control |
-| Architecture (topology-focused) | **Mermaid** | Visible connections between components need automatic edge routing |
-| Flowchart / pipeline | **Mermaid** | Automatic node positioning and edge routing |
-| Sequence diagram | **Mermaid** | Lifelines, messages, and activation boxes need automatic layout |
-| Data flow | **Mermaid** with edge labels | Connections and data descriptions need automatic edge routing |
-| ER / schema diagram | **Mermaid** | Relationship lines between many entities need auto-routing |
-| State machine | **Mermaid** | State transitions with labeled edges need automatic layout |
-| Mind map | **Mermaid** | Hierarchical branching needs automatic positioning |
-| Data table | HTML `<table>` | Semantic markup, accessibility, copy-paste behavior |
-| Timeline | CSS (central line + cards) | Simple linear layout doesn't need a layout engine |
-| Dashboard | CSS Grid + Chart.js | Card grid with embedded charts |
+| `cool-slate` | Technical, blue-gray | Architecture reports, system overviews |
+| `warm-terracotta` | Earthy, editorial | Library walkthroughs, documentation |
+| `forest` | Natural, green | Environment/infrastructure diagrams |
+| `ocean` | Calm, teal | API reports, service documentation |
+| `dusk` | Dramatic, purple | Feature specs, design proposals |
+| `sand` | Desert minimalism | Configuration guides, data tables |
+
+**Choosing section types:** Read `./references/section-types.md` for the full catalog. Common patterns:
+
+| Diagram need | Section types to use |
+|---|---|
+| Architecture overview | `hero` → `callout` → `mermaid` → `card` × N → `file-inventory` |
+| Data flow / pipeline | `hero` → `pipeline` → `mermaid` → `card` × N |
+| Type inventory | `hero` → `kpi-row` → `table` → `file-inventory` |
+| Feature comparison | `hero` → `table` → `callout` |
+| Service report | `hero` → `mermaid` (request flow) → `table` (endpoints) → `pipeline` (middleware) → `file-inventory` |
+
+**For slide deck presentations** (when `--slides` flag is present or `/generate-slides` is invoked): the template system does not apply to slides — read `./assets/slide-deck.html` and `./references/slide-patterns.md` instead. (Note: the template also supports a lightweight `?slides` query-string mode that presents sections as slides — see `./references/section-types.md` for details.)
+
+**Navigation** is automatic — the template generates a sidebar TOC from any section with a `heading` field. On narrow screens it collapses to a horizontal bar.
+
+**Choosing a rendering approach — all rendered via JSON section types:**
+
+| Diagram type | Section type | Why |
+|---|---|---|
+| Architecture (text-heavy) | `hero` + `card` + `grid` | Rich card content (descriptions, code, tool lists) |
+| Architecture (topology-focused) | `mermaid` | Visible connections need automatic edge routing |
+| Flowchart / pipeline | `mermaid` or `pipeline` | `pipeline` for simple linear flows, `mermaid` for branching |
+| Sequence diagram | `mermaid` | Lifelines, messages, activation boxes |
+| Data flow | `mermaid` with edge labels | Connections and data descriptions |
+| ER / schema diagram | `mermaid` | Relationship lines between entities |
+| State machine | `mermaid` | State transitions with labeled edges |
+| Data table | `table` | Semantic markup, accessibility, copy-paste |
+| KPI / metrics | `kpi-row` | Quick-glance numeric summary |
+| File listings | `file-inventory` | Collapsible file lists with VS Code links |
 
 **Mermaid theming:** Always use `theme: 'base'` with custom `themeVariables` so colors match your page palette. Use `layout: 'elk'` for complex graphs (requires the `@mermaid-js/layout-elk` package — see `./references/libraries.md` for the CDN import). Override Mermaid's SVG classes with CSS for pixel-perfect control. See `./references/libraries.md` for full theming guide.
 
-**Mermaid zoom controls:** Always add zoom controls (+/−/reset/focus buttons) and a `.mermaid-inner` wrapper to every `.mermaid-wrap` container. Complex diagrams render at small sizes and need zoom to be readable. Include Ctrl/Cmd+scroll zoom on the container. The **focus button** (⛶) opens a fullscreen overlay with the SVG diagram at maximum size — essential for complex .NET dependency graphs and architecture diagrams. See the zoom controls + focus overlay pattern in `./references/css-patterns.md` and the reference template at `./assets/mermaid-flowchart.html`.
+**Mermaid zoom controls:** The template automatically adds zoom controls (+/−/reset/focus buttons), Ctrl/Cmd+scroll zoom, and a `.mermaid-inner` wrapper to every `mermaid` section. The **focus button** (⛶) opens a fullscreen overlay that auto-fits the SVG to maximum viewport size — essential for complex .NET dependency graphs and architecture diagrams. No manual setup needed.
 
 **Mermaid CSS class collision constraint:** Never define `.node` as a page-level CSS class. Mermaid.js uses `.node` internally on SVG `<g>` elements with `transform: translate(x, y)` for positioning. Page-level `.node` styles (hover transforms, box-shadows) leak into diagrams and break layout. Use the namespaced `.ve-card` class for card components instead. The only safe way to style Mermaid's `.node` is scoped under `.mermaid` (e.g., `.mermaid .node rect`).
 
-**AI-generated illustrations (optional).** If image generation tools are available (e.g., via MCP servers or built-in capabilities), optionally generate illustrations and embed as base64 data URIs.
-
-See `./references/css-patterns.md` for image container styles (hero banners, inline illustrations, captions).
+**AI-generated illustrations (optional).** If image generation tools are available (e.g., via MCP servers or built-in capabilities), optionally generate illustrations and embed as base64 data URIs in `markdown` section content.
 
 **When to use:** Hero banners that establish the page's visual tone. Conceptual illustrations for abstract systems that Mermaid can't express (physical infrastructure, user journeys, mental models). Educational diagrams that benefit from artistic or photorealistic rendering. Decorative accents that reinforce the aesthetic.
 
@@ -202,35 +216,22 @@ See `./references/css-patterns.md` for image container styles (hero banners, inl
 
 ### 3. Style
 
-Apply these principles to every diagram:
+The template handles all styling automatically via the named palette. Focus on:
 
-**Typography is the diagram.** Pick a distinctive font pairing from Google Fonts. A display/heading font with character, plus a mono font for technical labels. Never use Inter, Roboto, Arial, or system-ui as the primary font. Load via `<link>` in `<head>`. Include a system font fallback in the `font-family` stack for offline resilience.
-
-**Color tells a story.** Use CSS custom properties for the full palette. Define at minimum: `--bg`, `--surface`, `--border`, `--text`, `--text-dim`, and 3-5 accent colors. Each accent should have a full and a dim variant (for backgrounds). Name variables semantically when possible (`--pipeline-step` not `--blue-3`). Support both themes. Put your primary aesthetic in `:root` and the alternate in the media query:
-
-```css
-/* Light-first (editorial, paper/ink, blueprint): */
-:root { /* light values */ }
-@media (prefers-color-scheme: dark) { :root { /* dark values */ } }
-
-/* Dark-first (neon, IDE-inspired, terminal): */
-:root { /* dark values */ }
-@media (prefers-color-scheme: light) { :root { /* light values */ } }
-```
-
-**Surfaces whisper, they don't shout.** Build depth through subtle lightness shifts (2-4% between levels), not dramatic color changes. Borders should be low-opacity rgba (`rgba(255,255,255,0.08)` in dark mode, `rgba(0,0,0,0.08)` in light) — visible when you look, invisible when you don't.
-
-**Backgrounds create atmosphere.** Don't use flat solid colors for the page background. Subtle gradients, faint grid patterns via CSS, or gentle radial glows behind focal areas. The background should feel like a space, not a void.
-
-**Visual weight signals importance.** Not every section deserves equal visual treatment. Executive summaries and key metrics should dominate the viewport on load (larger type, more padding, subtle accent-tinted background zone). Reference sections (file maps, dependency lists, decision logs) should be compact and stay out of the way. Use `<details>/<summary>` for sections that are useful but not primary — the collapsible pattern is in `./references/css-patterns.md`.
-
-**Surface depth creates hierarchy.** Vary card depth to signal what matters. Hero sections get elevated shadows and accent-tinted backgrounds (`ve-card--hero` pattern). Body content stays flat (default `.ve-card`). Code blocks and secondary content feel recessed (`ve-card--recessed`). See the depth tiers in `./references/css-patterns.md`. Don't make everything elevated — when everything pops, nothing does.
-
-**Animation earns its place.** Staggered fade-ins on page load are almost always worth it — they guide the eye through the diagram's hierarchy. Mix animation types by role: `fadeUp` for cards, `fadeScale` for KPIs and badges, `drawIn` for SVG connectors, `countUp` for hero numbers. Hover transitions on interactive-feeling elements make the diagram feel alive. Always respect `prefers-reduced-motion`. CSS transitions and keyframes handle most cases. For orchestrated multi-element sequences, anime.js via CDN is available (see `./references/libraries.md`).
+- **Choosing the right palette** for the content's tone (see palette table above)
+- **Using domain slots consistently** — assign `domain-1` through `domain-5` to specific concerns in your `legend`, then use matching `domain` fields on `card` sections
+- **Varying visual weight** — use `hero` for the primary overview, `card` for detailed type descriptions, `callout` for important notes, `collapsible` for supplementary content
+- **Writing good Markdown content** — the template renders Markdown via marked.js, so use `**bold**`, `` `code` ``, `[links](url)`, and lists naturally in content fields
 
 ### 4. Deliver
 
-**Output location:** Write to `./diagrams/`. Use a descriptive filename based on content: `modem-architecture.html`, `pipeline-flow.html`, `schema-overview.html`.
+**To generate the final HTML file:**
+
+1. Copy the template: `Copy-Item .agents/skills/visual-explainer/assets/template.html diagrams/output-name.html`
+2. Replace the DATA placeholder in the copied file with your JSON payload
+3. The `const DATA = {...};` line is the only thing that changes between diagrams
+
+**Output location:** Write to `./diagrams/`. Use a descriptive filename: `modem-architecture.html`, `pipeline-flow.html`.
 
 **Open in browser:**
 - macOS: `open ./diagrams/filename.html`
@@ -241,63 +242,33 @@ Apply these principles to every diagram:
 
 ## Diagram Types
 
+All diagram types below are rendered via the template's JSON section types. See `./references/section-types.md` for full schemas.
+
 ### Architecture / System Diagrams
 Two approaches depending on what matters more:
 
-**Text-heavy overviews** (card content matters more than connections): CSS Grid with explicit row/column placement. Sections as rounded cards with colored borders and monospace labels. Vertical flow arrows between sections. Nested grids for subsystems. The reference template at `./assets/architecture.html` demonstrates this pattern. Use when cards need descriptions, code references, tool lists, or other rich content that Mermaid nodes can't hold.
+**Text-heavy overviews** (card content matters more than connections): Use `card` sections with inner grids. Cards support rich descriptions, code references, file links, badges, and nested items. Combine with `hero` for overview and `pipeline` for process flows.
 
-**Topology-focused diagrams** (connections matter more than card content): **Use Mermaid.** A `graph TD` or `graph LR` with custom `themeVariables` produces proper diagrams with automatic edge routing. Use when the point is showing how components connect rather than describing what each component does in detail.
+**Topology-focused diagrams** (connections matter more than card content): Use `mermaid` sections. A `graph TD` or `graph LR` with custom `themeVariables` produces proper diagrams with automatic edge routing. Use when the point is showing how components connect.
 
 ### Flowcharts / Pipelines
-**Use Mermaid.** Automatic node positioning and edge routing produces proper diagrams with connecting lines, decision diamonds, and parallel branches — dramatically better than CSS flexbox with arrow characters. Use `graph TD` for top-down or `graph LR` for left-right. Color-code node types with Mermaid's `classDef` or rely on `themeVariables` for automatic styling.
+Use `mermaid` sections for complex flows with branches and decision points. Use `pipeline` sections for simple linear step sequences (build pipelines, middleware chains, deployment stages).
 
-### Sequence Diagrams
-**Use Mermaid.** Lifelines, messages, activation boxes, notes, and loops all need automatic layout. Use Mermaid's `sequenceDiagram` syntax. Style actors and messages via CSS overrides on `.actor`, `.messageText`, `.activation` classes.
-
-### Data Flow Diagrams
-**Use Mermaid.** Data flow diagrams emphasize connections over boxes — exactly what Mermaid excels at. Use `graph LR` or `graph TD` with edge labels for data descriptions. Thicker, colored edges for primary flows. Source/sink nodes styled differently from transform nodes via Mermaid's `classDef`.
-
-### Schema / ER Diagrams
-**Use Mermaid.** Relationship lines between entities need automatic routing. Use Mermaid's `erDiagram` syntax with entity attributes. Style via `themeVariables` and CSS overrides on `.er.entityBox` and `.er.relationshipLine`.
-
-### State Machines / Decision Trees
-**Use Mermaid.** Use `stateDiagram-v2` for states with labeled transitions. Supports nested states, forks, joins, and notes. Decision trees can use `graph TD` with diamond decision nodes.
+### Sequence / Data Flow / ER / State Diagrams
+Use `mermaid` sections. Mermaid supports `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `mindmap`, and `flowchart` syntaxes — all rendered with automatic layout.
 
 **`stateDiagram-v2` label caveat:** Transition labels have a strict parser — colons, parentheses, `<br/>`, HTML entities, and most special characters cause silent parse failures ("Syntax error in text"). If your labels need any of these (e.g., `cancel()`, `curate: true`, multi-line labels), use `flowchart LR` instead with rounded nodes and quoted edge labels (`|"label text"|`). Flowcharts handle all special characters and support `<br/>` for line breaks. Reserve `stateDiagram-v2` for simple single-word or plain-text labels.
 
-### Mind Maps / Hierarchical Breakdowns
-**Use Mermaid.** Use `mindmap` syntax for hierarchical branching from a root node. Mermaid handles the radial layout automatically. Style with `themeVariables` to control node colors at each depth level.
-
 ### Data Tables / Comparisons / Audits
-Use a real `<table>` element — not CSS Grid pretending to be a table. Tables get accessibility, copy-paste behavior, and column alignment for free. The reference template at `./assets/data-table.html` demonstrates all patterns below.
+Use `table` sections. The template renders semantic `<table>` elements with sticky headers, alternating row backgrounds, hover highlights, and responsive overflow handling.
 
-**Use proactively.** Any time you'd render an ASCII box-drawing table in the terminal, generate an HTML table instead. This includes: NuGet dependency audits, API endpoint inventories, DI service registration tables, configuration binding maps, test result summaries, feature comparisons, requirement audits — any structured rows and columns.
-
-Layout patterns:
-- Sticky `<thead>` so headers stay visible when scrolling long tables
-- Alternating row backgrounds via `tr:nth-child(even)` (subtle, 2-3% lightness shift)
-- First column optionally sticky for wide tables with horizontal scroll
-- Responsive wrapper with `overflow-x: auto` for tables wider than the viewport
-- Column width hints via `<colgroup>` or `th` widths — let text-heavy columns breathe
-- Row hover highlight for scanability
-
-Status indicators (use styled `<span>` elements, never emoji):
-- Match/pass/yes: colored dot or checkmark with green background
-- Gap/fail/no: colored dot or cross with red background
-- Partial/warning: amber indicator
-- Neutral/info: dim text or muted badge
-
-Cell content:
-- Wrap long text naturally — don't truncate or force single-line
-- Use `<code>` for technical references within cells
-- Secondary detail text in `<small>` with dimmed color
-- Keep numeric columns right-aligned with `tabular-nums`
+**Use proactively.** Any time you'd render an ASCII box-drawing table in the terminal, generate an HTML table instead. This includes: NuGet dependency audits, API endpoint inventories, DI service registration tables, configuration binding maps, test result summaries, feature comparisons — any structured rows and columns.
 
 ### Timeline / Roadmap Views
-Vertical or horizontal timeline with a central line (CSS pseudo-element). Phase markers as circles on the line. Content cards branching left/right (alternating) or all to one side. Date labels on the line. Color progression from past (muted) to future (vivid).
+Use `pipeline` sections for linear timelines. For branching timelines, use `mermaid` with a `graph TD` or `gitGraph`.
 
 ### Dashboard / Metrics Overview
-Card grid layout. Hero numbers large and prominent. Sparklines via inline SVG `<polyline>`. Progress bars via CSS `linear-gradient` on a div. For real charts (bar, line, pie), use **Chart.js via CDN** (see `./references/libraries.md`). KPI cards with trend indicators (up/down arrows, percentage deltas).
+Use `kpi-row` for hero metrics, `card` sections with inner grids for detail cards. For charts (bar, line, pie), use Chart.js via CDN (see `./references/libraries.md`).
 
 ## Slide Deck Mode
 
@@ -341,45 +312,22 @@ When `--slides` is detected or `/generate-slides` is invoked:
 
 ## File Path Links
 
-When the generated HTML references local file paths (source files, configs, scripts, etc.), render them as **clickable VS Code links** using the `vscode://file/<absolute-path>` URI scheme. This lets the user click a file reference and jump straight into their editor.
+The template automatically generates **clickable VS Code links** (`vscode://file/`) from the `path` field on file entries in `card.fileLinks`, `table` file links, and `file-inventory` groups. Just provide absolute paths in your JSON — the template handles URI construction, backslash normalization, and link styling.
 
-- Link format: `<a href="vscode://file/{absolute_path}" class="ve-file-link">{display_name}</a>`
-- With line number: `<a href="vscode://file/{absolute_path}:{line}" class="ve-file-link">{display_name}:{line}</a>`
-- Resolve all paths to **absolute** using the repository root before generating the link.
-- Style `.ve-file-link` with monospace font, a subtle underline, and a small icon or visual cue (e.g., a `↗` suffix or editor icon) so they look like actionable file references, not just code snippets.
-
-```css
-.ve-file-link {
-  font-family: var(--font-mono), monospace;
-  color: var(--accent-link, #58a6ff);
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.ve-file-link:hover {
-  text-decoration-style: solid;
-}
-.ve-file-link::after {
-  content: ' ↗';
-  font-size: 0.75em;
-  opacity: 0.6;
-}
-```
+- Resolve all paths to **absolute** using the repository root before generating the JSON.
+- With line number: add `:{line}` to the path string (e.g., `"D:/repo/src/Auth.cs:42"`).
 
 ## Prose Accent Elements
 
-Prose patterns (lead paragraphs, pull quotes, callout boxes) are **accent elements** within visual pages. Use them to highlight key points or provide breathing room between diagram-heavy sections. They are not a separate mode — the page structure remains visual.
+Use `callout` and `markdown` section types for prose elements — lead paragraphs, pull quotes, callout boxes. They provide breathing room between diagram-heavy sections.
 
 **When to use:**
-- **Lead paragraph**: Opening of a major section — larger text that draws the reader in
-- **Pull quote**: Highlight a key insight or decision that readers might skim past
-- **Callout boxes**: Warnings, tips, backward-compatibility notes — anything that needs visual separation from the flow
-- **Section dividers**: Between major topic shifts within the same page
+- **Lead paragraph**: Opening of a major section — use `markdown` with emphasized text
+- **Pull quote**: Highlight a key insight — use `callout` with `accent` style
+- **Callout boxes**: Warnings, tips, notes — use `callout` with `icon` and `variant` fields
+- **Section dividers**: Between major topic shifts — add a `markdown` section with `---`
 
 **When NOT to use**: Don't turn a technical diagram page into a blog post. If the page is primarily about architecture or data, keep prose minimal and use cards/tables instead.
-
-See `./references/css-patterns.md` → "Prose Page Elements" for CSS patterns.
 
 ## Documentation
 
@@ -404,62 +352,53 @@ When generating pages that show implementation plans for C#/.NET features:
 - **Use pseudocode for complex logic** — real code for API surface (interfaces, DTOs, service contracts)
 - **State machines for behavior** — if the feature has multiple modes or states, use a Mermaid stateDiagram or flowchart
 - **Edge case tables** — tabular format with scenario, expected behavior, and handling approach
-- **Code blocks must preserve whitespace** — always use `white-space: pre-wrap` and `word-break: break-word`
-
-See the "Code Blocks" section in `./references/css-patterns.md` for patterns.
+- **Code blocks must preserve whitespace** — the template handles `white-space: pre-wrap` automatically in `markdown` sections
 
 ## File Structure
 
-Every diagram is a single self-contained `.html` file. No external assets except CDN links (fonts, optional libraries). Structure:
+Every diagram is a single self-contained `.html` file based on the template at `./assets/template.html`. The template contains all CSS, JS, palettes, and rendering logic. The only thing that varies between diagrams is the `DATA` JSON object.
 
-```html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Descriptive Title</title>
-  <link href="https://fonts.googleapis.com/css2?family=...&display=swap" rel="stylesheet">
-  <style>
-    /* CSS custom properties, theme, layout, components — all inline */
-  </style>
-</head>
-<body>
-  <!-- Semantic HTML: sections, headings, lists, tables, inline SVG -->
-  <!-- No script needed for static CSS-only diagrams -->
-  <!-- Optional: <script> for Mermaid, Chart.js, or anime.js when used -->
-</body>
-</html>
+**Generation process:**
+1. Copy `./assets/template.html` to the output location
+2. Find the line `const DATA = {...};` and replace it with your JSON payload
+3. The file is ready — opens in any browser
+
+**Template structure:**
+```
+template.html
+├── <style>        — All CSS (themes, components, responsive, mermaid)
+├── <body>         — Focus overlay + app container (populated by JS)
+├── <script>       — DATA placeholder (replaced per diagram)
+├── <script>       — PALETTES object (6 named palettes)
+├── <script src>   — marked.js CDN (Markdown parser)
+├── <script>       — Render engine (section renderers, scroll spy, zoom)
+└── <script module> — Mermaid CDN import + initialization
 ```
 
-See `./references/base-structure.md` for the required CSS variable contract, typography scale, and component class names.
+See `./references/section-types.md` for the complete JSON schema and section type catalog.
 
 ## Quality Checks
 
 Before delivering, verify:
-- **The squint test**: Blur your eyes. Can you still perceive hierarchy? Are sections visually distinct?
-- **The swap test**: Would replacing your fonts and colors with a generic dark theme make this indistinguishable from a template? If yes, push the aesthetic further.
+- **JSON structure valid**: The DATA object must be valid JSON. Validate section types match the types in `./references/section-types.md`.
+- **Template copied correctly**: The output file must be an exact copy of `./assets/template.html` with only the `const DATA = {...};` line replaced.
 - **Both themes**: Toggle your OS between light and dark mode. Both should look intentional, not broken.
 - **Information completeness**: Does the diagram actually convey what the user asked for? Pretty but incomplete is a failure.
-- **No overflow**: Resize the browser to different widths. No content should clip or escape its container. Every grid and flex child needs `min-width: 0`. Side-by-side panels need `overflow-wrap: break-word`. Never use `display: flex` on `<li>` for marker characters — it creates anonymous flex items that can't shrink, causing lines with many inline `<code>` badges to overflow. Use absolute positioning for markers instead. See the Overflow Protection section in `./references/css-patterns.md`.
-- **Mermaid zoom controls**: Every `.mermaid-wrap` container must have a `.mermaid-inner` wrapper, zoom controls (+/−/reset buttons), a **focus button** (⛶) for fullscreen pop-out, Ctrl/Cmd+scroll zoom, and click-and-drag panning. The focus overlay must include: backdrop blur, Esc to close, click-outside to close, and a visible × close button. See `./references/css-patterns.md` for the full pattern.
-- **Sidebar TOC present**: Every page with 4+ sections must have `<nav class="toc">` as a sticky sidebar. Check for scroll-spy active highlighting.
-- **Monaco Editor for code**: Code samples must use embedded Monaco Editor (readonly via CDN), not `<pre><code>` blocks. See `./references/libraries.md` for CDN setup.
-- **VS Code file links**: File references must use `vscode://file/` links with `.ve-file-link` class, not plain text paths.
+- **Mermaid syntax**: If using `mermaid` sections, verify the mermaid code is syntactically correct. Zoom controls, focus overlay, and panning are handled by the template automatically.
+- **Domain colors consistent**: If you define legend entries in `hero`, use the same `domain-*` slots on related `card` sections throughout.
+- **VS Code file links**: File references in `fileLinks` arrays must use absolute paths. The template generates `vscode://file/` links automatically.
+- **Markdown content**: Content fields support full Markdown via marked.js. Use `**bold**`, `` `code` ``, lists, and links naturally.
 - **File opens cleanly**: No console errors, no broken font loads, no layout shifts.
-- **Base structure compliance**: All component classes use the `ve-*` namespace (`.ve-card`, `.ve-animate`, `.ve-callout`, `.ve-badge`, `.ve-table`, `.ve-legend`, `.ve-list`). h1 is 36px. Animation uses `.ve-animate` with staggered `--i` delays. See `./references/base-structure.md`.
 
 ### Automated Validation
 
-For architecture reports, run the validator script after generating:
+Run the validator script after generating any diagram:
 
 ```bash
 node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/your-output.html
 ```
 
-The validator auto-detects report type (library vs service) or you can specify `--type=library` or `--type=service`.
-
-This checks: required section IDs, sidebar TOC, CSS variable contract, Monaco editor presence, VS Code file links, dark theme support, and Mermaid zoom controls. Fix any reported issues before delivering.
+The validator extracts the `const DATA = {...}` JSON from the HTML file and validates: top-level schema (title, palette, sections array), per-section-type field requirements (e.g., mermaid must have `code`, table must have `headers` and `rows`), and common mistakes (CSS `var()` in mermaid code, missing file paths). Fix any reported errors before delivering.
 
 ## Anti-Patterns (AI Slop)
 
@@ -472,7 +411,7 @@ These patterns are explicitly forbidden. They signal "AI-generated template" and
 - Roboto, Arial, Helvetica — generic system fallbacks promoted to primary
 - system-ui, sans-serif alone — no character, no intent
 
-**Required:** Pick from the font pairings in `./references/libraries.md`. Every generation should use a different pairing from the last.
+**Required:** The template ships with 6 named palettes — use `./references/palette-registry.md` to pick. Font pairings are built into each palette.
 
 ### Color Palette
 
@@ -486,7 +425,7 @@ These patterns are explicitly forbidden. They signal "AI-generated template" and
 - Animated glowing box-shadows on cards (`box-shadow: 0 0 20px var(--glow); animation: glow 2s...`)
 - Multiple overlapping radial glows in accent colors creating a "neon haze"
 
-**Required:** Build palettes from the reference templates (terracotta/sage, teal/cyan, rose/cranberry, slate/blue) or derive from real IDE themes (Dracula, Nord, Solarized, Gruvbox, Catppuccin). Accents should feel intentional, not default.
+**Required:** Use the 6 named palettes in `./references/palette-registry.md` (cool-slate, warm-terracotta, forest, ocean, dusk, sand) or derive from real IDE themes (Dracula, Nord, Solarized, Gruvbox, Catppuccin). Accents should feel intentional, not default.
 
 ### Section Headers
 
@@ -494,7 +433,7 @@ These patterns are explicitly forbidden. They signal "AI-generated template" and
 - Emoji icons in section headers (🏗️, ⚙️, 📁, 💻, 📅, 🔗, ⚡, 🔧, 📦, 🚀, etc.)
 - Section headers that all use the same icon-in-rounded-box pattern
 
-**Required:** Use styled monospace labels with colored dot indicators (see `.section-label` in templates), numbered badges (`section__num` pattern), or asymmetric section dividers. If an icon is genuinely needed, use an inline SVG that matches the palette — not emoji.
+**Required:** The template uses `ve-card__label` with colored dot indicators and numbered section headings. If an icon is genuinely needed, use an inline SVG that matches the palette — not emoji.
 
 ### Layout & Hierarchy
 
@@ -535,35 +474,39 @@ If two or more of these are present, the page is slop. Regenerate with a differe
 For .NET library analysis, NuGet package walkthroughs, and class library architecture:
 
 1. **Research**: Use `microsoft_docs_search` and `microsoft_docs_fetch` to pull official documentation for the library. Verify type names, API surface, and recommended patterns.
-2. **Template**: `./assets/library-report.html` — locks the section structure with sidebar TOC, Monaco Editor, and VS Code file links.
-3. **Palette**: Pick from `./references/palette-registry.md`. Rename `--domain-*` slots to match the library's domain concepts (e.g., `--domain-1` → `--middleware`, `--domain-2` → `--di-container`).
-4. **Validation**: Run `node .agents/skills/visual-explainer/scripts/validate-diagram.mjs --type=library diagrams/output.html`
+2. **Template**: Use `./assets/template.html` with the standard JSON workflow. Pick a palette from `./references/palette-registry.md`.
+3. **Validation**: Run `node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/output.html`
 
-### Library Report Section Conventions
+### Library Report Section Pattern
 
-- **Overview**: State the NuGet package name, target framework(s), and one-sentence purpose. Mention key dependencies.
-- **Architecture**: Use Mermaid for topology if the library has 5+ interacting components. Use CSS Grid cards for libraries with rich per-component descriptions (configuration options, extension methods, etc.).
-- **Components**: One card per major class/interface. Show the namespace, key public members, and the file path as a VS Code link. Group by namespace when there are 10+ components.
-- **Code Sample**: Show a realistic usage example in C# via Monaco Editor. Use `microsoft_code_sample_search` with `language: "csharp"` to find official examples first — prefer adapting official samples over writing from scratch. Pick the most common entry point — typically `Program.cs` / `Startup.cs` registration code or the primary public API. Always use `data-language="csharp"`.
-- **Design Principles**: Call out .NET-idiomatic patterns used — DI registration via extension methods, options pattern, decorator chains, `IAsyncDisposable`, `CancellationToken` threading, etc.
-- **Alternatives**: Compare with competing NuGet packages or built-in .NET alternatives. Status badges: `current` (green), `alternative` (accent), `deprecated` (red).
-- **File Inventory**: List all `.cs` files with VS Code links. Include line counts. Sort by namespace, then alphabetically.
+Compose the JSON with these section types in order:
+
+| Section | Type | Content |
+|---|---|---|
+| Overview | `hero` | Package name, framework, purpose, key dependencies as badges, KPIs (files, types, namespaces) |
+| Architecture | `mermaid` | Topology diagram for 5+ interacting components |
+| Components | `card` × N | One card per major class/interface with namespace, public members, file links |
+| Design Principles | `callout` or `markdown` | .NET-idiomatic patterns (DI, options, decorators, `CancellationToken`) |
+| Alternatives | `table` | Competing packages with status badges: current (green), alternative (accent), deprecated (red) |
+| Code Sample | `markdown` | C# usage example in fenced code block. Use `microsoft_code_sample_search` for official examples first |
+| File Inventory | `file-inventory` | All `.cs` files with absolute paths (auto-generates VS Code links). Group by namespace |
 
 ## Service Reports
 
 For ASP.NET Core APIs, gRPC services, background workers, and hosted services:
 
-1. **Research**: Use `microsoft_docs_search` and `microsoft_docs_fetch` to pull official ASP.NET Core documentation for the patterns used. Verify middleware ordering, auth configuration, and endpoint routing conventions.
-2. **Template**: `./assets/service-report.html` — locks the section structure with sidebar TOC, Monaco Editor, Mermaid request-flow diagram, endpoint table, and middleware pipeline.
-3. **Palette**: Pick from `./references/palette-registry.md`. Rename `--domain-*` slots to match service concerns (e.g., `--domain-1` → `--auth`, `--domain-2` → `--logging`, `--domain-3` → `--cors`).
-4. **Validation**: Run `node .agents/skills/visual-explainer/scripts/validate-diagram.mjs --type=service diagrams/output.html`
+1. **Research**: Use `microsoft_docs_search` and `microsoft_docs_fetch` to pull official ASP.NET Core documentation. Verify middleware ordering, auth configuration, and endpoint routing.
+2. **Template**: Use `./assets/template.html` with the standard JSON workflow. Pick a palette from `./references/palette-registry.md`.
+3. **Validation**: Run `node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/output.html`
 
-### Service Report Section Conventions
+### Service Report Section Pattern
 
-- **Overview**: State the service name, hosting model (Kestrel, IIS, Docker), target framework, listening ports/protocols, and the entry point file (`Program.cs`).
-- **Request Flow**: Mermaid sequence diagram or flowchart showing the full request lifecycle: HTTP request → middleware chain → routing → auth → endpoint handler → response. Color-code middleware by concern. This is the hero section — make it prominent.
-- **Endpoints**: Data table with columns: HTTP Method (colored badges — GET=green, POST=accent, PUT=orange, DELETE=red), Route Path, Handler, Auth Required (badge), Description. Group by controller/feature area if there are 10+ endpoints.
-- **Middleware**: Horizontal CSS pipeline showing the ordered middleware chain. Each step box shows: order number, middleware name, and brief description. Color-code by concern: auth (domain-1), logging (domain-2), error handling (red), CORS (domain-3), routing (domain-4).
-- **Code Sample**: Show a realistic `Program.cs` or endpoint handler via Monaco Editor. Include DI registration, middleware ordering, and at least one endpoint definition. Use `microsoft_code_sample_search` for official patterns.
-- **Configuration**: Two-column table mapping `appsettings.json` paths to `IOptions<T>` classes. Include environment variable overrides where applicable. Show default values.
-- **File Inventory**: List all `.cs` files with VS Code links. Include line counts. Group by feature/area (Controllers/, Services/, Middleware/, etc.).
+| Section | Type | Content |
+|---|---|---|
+| Overview | `hero` | Service name, hosting model, framework, ports, entry point. KPIs (endpoints, middleware, services) |
+| Request Flow | `mermaid` | Sequence or flowchart: request → middleware → routing → auth → handler → response. Color by concern |
+| Endpoints | `table` | HTTP Method (badge), Route, Handler, Auth Required, Description. Group by controller |
+| Middleware | `pipeline` | Ordered chain with step number, name, description. Color by concern: auth, logging, CORS, routing |
+| Configuration | `table` | `appsettings.json` paths → `IOptions<T>` classes, with defaults and env var overrides |
+| Code Sample | `markdown` | `Program.cs` with DI registration, middleware ordering, endpoint definition |
+| File Inventory | `file-inventory` | All `.cs` files with absolute paths. Group by area (Controllers/, Services/, Middleware/) |

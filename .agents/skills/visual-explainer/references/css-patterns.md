@@ -1,6 +1,6 @@
 # CSS Patterns for Diagrams
 
-Reusable patterns for layout, connectors, theming, and visual effects in self-contained HTML diagrams. For the mandatory page shell and component class list, see `./base-structure.md`.
+Reusable CSS patterns for layout, connectors, theming, and visual effects. These patterns are embedded in `../assets/template.html` — this reference documents them for context.
 
 ## Theme Setup
 

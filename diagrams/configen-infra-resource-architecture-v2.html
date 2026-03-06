@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Visual Explainer</title>
+<style>
+  /* ============ PALETTE DEFINITIONS ============ */
+  /* Default palette: Cool Slate. Overridden at runtime by applyPalette(). */
+  :root {
+    --font-body: 'Sora', 'Segoe UI', sans-serif;
+    --font-mono: 'IBM Plex Mono', 'Consolas', monospace;
+    --bg: #f4f6f9; --surface: #eaecf1; --surface2: #e0e3ea; --surface-elevated: #ffffff;
+    --border: rgba(60,75,100,0.10); --border-bright: rgba(60,75,100,0.24);
+    --text: #1e293b; --text-dim: #64748b;
+    --accent: #3b6fc2; --accent-dim: rgba(59,111,194,0.12); --accent-link: #3b6fc2;
+    --green: #1a9a5c; --green-dim: rgba(26,154,92,0.12);
+    --red: #dc3545; --red-dim: rgba(220,53,69,0.12);
+    --orange: #d97706; --orange-dim: rgba(217,119,6,0.12);
+    --domain-1: #3b6fc2; --domain-1-dim: rgba(59,111,194,0.12);
+    --domain-2: #7c5cbf; --domain-2-dim: rgba(124,92,191,0.12);
+    --domain-3: #2e8a8a; --domain-3-dim: rgba(46,138,138,0.12);
+    --domain-4: #c25a6e; --domain-4-dim: rgba(194,90,110,0.12);
+    --domain-5: #5a7a3a; --domain-5-dim: rgba(90,122,58,0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1724; --surface: #182038; --surface2: #1e2844; --surface-elevated: #243050;
+      --border: rgba(148,175,220,0.10); --border-bright: rgba(148,175,220,0.22);
+      --text: #e2e8f0; --text-dim: #7a8baa;
+      --accent: #5b9cf5; --accent-dim: rgba(91,156,245,0.16); --accent-link: #5b9cf5;
+      --green: #34d888; --green-dim: rgba(52,216,136,0.16);
+      --red: #f56565; --red-dim: rgba(245,101,101,0.16);
+      --orange: #f5a623; --orange-dim: rgba(245,166,35,0.16);
+      --domain-1: #5b9cf5; --domain-1-dim: rgba(91,156,245,0.16);
+      --domain-2: #a78bfa; --domain-2-dim: rgba(167,139,250,0.16);
+      --domain-3: #4ecdc4; --domain-3-dim: rgba(78,205,196,0.16);
+      --domain-4: #f087a0; --domain-4-dim: rgba(240,135,160,0.16);
+      --domain-5: #8bc264; --domain-5-dim: rgba(139,194,100,0.16);
+    }
+  }
+
+  /* ============ RESET + BASE ============ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse at 15% 0%, var(--domain-1-dim) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 100%, var(--domain-2-dim) 0%, transparent 40%);
+    color: var(--text); font-family: var(--font-body);
+    padding: 40px; min-height: 100vh; line-height: 1.6;
+  }
+
+  /* ============ ANIMATION ============ */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .ve-animate {
+    animation: fadeUp 0.4s ease-out both;
+    animation-delay: calc(var(--i, 0) * 0.06s);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* ============ LAYOUT ============ */
+  .wrap { display: grid; grid-template-columns: 170px 1fr; max-width: 1260px; margin: 0 auto; padding: 0 40px; gap: 0 32px; }
+  .main { min-width: 0; }
+
+  /* ============ TOC ============ */
+  .toc {
+    position: sticky; top: 24px; z-index: 200; align-self: start;
+    display: flex; flex-direction: column; gap: 2px;
+    max-height: calc(100dvh - 48px); overflow-y: auto;
+    padding: 10px 0;
+  }
+  .toc::-webkit-scrollbar { width: 3px; }
+  .toc::-webkit-scrollbar-thumb { background: var(--surface-elevated); border-radius: 2px; }
+  .toc-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); padding: 4px 8px 8px; }
+  .toc a {
+    display: block; font-size: 11px; color: var(--text-dim); text-decoration: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding: 5px 8px; border-radius: 4px;
+    border-left: 2px solid transparent;
+    transition: all 0.15s; line-height: 1.4;
+  }
+  .toc a:hover { color: var(--text); background: var(--surface2); }
+  .toc a.active { color: var(--text); border-left-color: var(--accent); background: var(--surface); }
+  .sec-head { scroll-margin-top: 24px; }
+
+  /* ============ SLIDE MODE ============ */
+  body.slide-mode { padding: 0; overflow: hidden; }
+  body.slide-mode .wrap { max-width: none; padding: 0; height: 100dvh; display: block; }
+  body.slide-mode .toc { display: none; }
+  body.slide-mode .main { max-width: none; }
+  body.slide-mode .slide-deck {
+    position: relative; width: 100vw; height: 100dvh; overflow: hidden;
+  }
+  body.slide-mode .slide {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; padding: 60px 80px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+    transform: translateX(40px);
+    overflow-y: auto;
+  }
+  body.slide-mode .slide.active {
+    opacity: 1; pointer-events: auto; transform: translateX(0); z-index: 1;
+  }
+  body.slide-mode .slide.prev {
+    opacity: 0; transform: translateX(-40px);
+  }
+  body.slide-mode .slide-inner {
+    width: 100%; max-width: 960px; text-align: left;
+  }
+  /* Title slide */
+  body.slide-mode .slide--title { text-align: center; }
+  body.slide-mode .slide--title h1 { font-size: clamp(40px, 6vw, 72px); margin-bottom: 16px; }
+  body.slide-mode .slide--title .subtitle { font-size: clamp(14px, 2vw, 20px); margin-bottom: 0; }
+  /* Section slides */
+  body.slide-mode .slide .sec-head {
+    font-size: clamp(24px, 3.5vw, 42px); margin-bottom: 24px; scroll-margin-top: 0;
+  }
+  body.slide-mode .slide .ve-card { margin-bottom: 16px; }
+  body.slide-mode .slide .kpi-row { flex-wrap: wrap; }
+  /* Progress bar */
+  .slide-progress {
+    position: fixed; bottom: 0; left: 0; height: 3px; background: var(--accent);
+    z-index: 300; transition: width 0.3s ease;
+  }
+  /* Slide counter */
+  .slide-counter {
+    position: fixed; bottom: 10px; right: 20px; z-index: 300;
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-dim);
+    background: var(--surface); padding: 3px 10px; border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  /* Nav hint */
+  .slide-nav-hint {
+    position: fixed; bottom: 10px; left: 20px; z-index: 300;
+    font-family: var(--font-mono); font-size: 10px; color: var(--text-dim);
+    opacity: 0.6;
+  }
+
+  /* ============ TYPOGRAPHY ============ */
+  h1 { font-size: 36px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 6px; text-wrap: balance; }
+  .subtitle { color: var(--text-dim); font-family: var(--font-mono); font-size: 12px; margin-bottom: 32px; }
+  .sec-head {
+    font-family: var(--font-body); font-size: 16px; font-weight: 700;
+    margin: 32px 0 16px; padding-bottom: 8px;
+    border-bottom: 1px solid var(--border); color: var(--text);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .sec-head .num {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+    color: var(--accent); background: var(--accent-dim);
+    padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px;
+  }
+
+  /* ============ VE-CARD ============ */
+  .ve-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 24px; margin-bottom: 16px;
+  }
+  .ve-card--hero {
+    background: var(--surface-elevated);
+    border-color: color-mix(in srgb, var(--border) 50%, var(--accent) 50%);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.06); padding: 28px 32px;
+  }
+  .ve-card--recessed { background: var(--surface2); box-shadow: inset 0 1px 3px rgba(0,0,0,0.04); }
+  .ve-card--domain-1 { border-left: 3px solid var(--domain-1); }
+  .ve-card--domain-2 { border-left: 3px solid var(--domain-2); }
+  .ve-card--domain-3 { border-left: 3px solid var(--domain-3); }
+  .ve-card--domain-4 { border-left: 3px solid var(--domain-4); }
+  .ve-card--domain-5 { border-left: 3px solid var(--domain-5); }
+  .ve-card--accent { border-left: 3px solid var(--accent); }
+  .ve-card--green { border-left: 3px solid var(--green); }
+  .ve-card--orange { border-left: 3px solid var(--orange); }
+  .ve-card--red { border-left: 3px solid var(--red); }
+  .ve-card__label {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .ve-card__label .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  /* ============ INNER GRID ============ */
+  .ve-inner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .ve-inner-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 16px; min-width: 0;
+  }
+  .ve-inner-card .title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .ve-inner-card .desc { color: var(--text-dim); font-size: 12px; line-height: 1.5; overflow-wrap: break-word; }
+
+  /* ============ INLINE CODE ============ */
+  .ve-card code, .ve-inner-card code, .ve-callout code, .ve-table td code, p code {
+    font-family: var(--font-mono); font-size: 11px;
+    background: var(--accent-dim); color: var(--accent);
+    padding: 1px 5px; border-radius: 3px;
+  }
+
+  /* ============ LIST ============ */
+  .ve-list { list-style: none; font-size: 13px; line-height: 1.8; }
+  .ve-list li { padding-left: 16px; position: relative; min-width: 0; overflow-wrap: break-word; }
+  .ve-list li::before { content: '›'; color: var(--text-dim); font-weight: 600; position: absolute; left: 0; }
+
+  /* ============ CALLOUT ============ */
+  .ve-callout {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+    padding: 14px 18px; font-size: 13px; line-height: 1.6; color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+  .ve-callout strong { color: var(--text); font-weight: 600; }
+
+  /* ============ LEGEND ============ */
+  .ve-legend { display: flex; gap: 20px; flex-wrap: wrap; }
+  .ve-legend-item { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+  .ve-legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+  /* ============ KPI ROW ============ */
+  .ve-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .ve-kpi {
+    background: var(--surface-elevated, var(--surface)); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  }
+  .ve-kpi__value { font-size: 32px; font-weight: 400; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .ve-kpi__label { font-family: var(--font-mono); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-dim); margin-top: 6px; }
+
+  /* ============ BADGE ============ */
+  .ve-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    padding: 3px 10px; border-radius: 6px; white-space: nowrap; letter-spacing: 0.3px;
+  }
+  .ve-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .ve-badge--green { background: var(--green-dim); color: var(--green); }
+  .ve-badge--accent { background: var(--accent-dim); color: var(--accent); }
+  .ve-badge--orange { background: var(--orange-dim); color: var(--orange); }
+  .ve-badge--red { background: var(--red-dim); color: var(--red); }
+  .ve-badge--d1 { background: var(--domain-1-dim); color: var(--domain-1); }
+  .ve-badge--d2 { background: var(--domain-2-dim); color: var(--domain-2); }
+  .ve-badge--d3 { background: var(--domain-3-dim); color: var(--domain-3); }
+  .ve-badge--d4 { background: var(--domain-4-dim); color: var(--domain-4); }
+  .ve-badge--d5 { background: var(--domain-5-dim); color: var(--domain-5); }
+
+  /* ============ TABLE ============ */
+  .ve-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
+  .ve-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ve-table thead { background: var(--surface2); }
+  .ve-table th {
+    padding: 10px 14px; text-align: left; font-family: var(--font-mono);
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--text-dim); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--surface2);
+  }
+  .ve-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
+  .ve-table tr:nth-child(even) td { background: var(--surface2); }
+  .ve-table tr:hover td { background: var(--accent-dim); }
+
+  /* ============ FLOW ARROW ============ */
+  .flow-arrow {
+    display: flex; justify-content: center; align-items: center; gap: 8px;
+    color: var(--text-dim); font-family: var(--font-mono); font-size: 12px; padding: 4px 0;
+  }
+  .flow-arrow svg { width: 20px; height: 20px; fill: none; stroke: var(--border-bright); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ============ PIPELINE ============ */
+  .pipeline { display: flex; gap: 0; align-items: stretch; overflow-x: auto; padding-bottom: 4px; }
+  .pipeline-step {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; min-width: 100px; flex-shrink: 0; text-align: center;
+  }
+  .pipeline-step .step-num { font-family: var(--font-mono); font-size: 10px; font-weight: 600; margin-bottom: 4px; }
+  .pipeline-step .step-name { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+  .pipeline-step .step-detail { font-size: 10px; color: var(--text-dim); line-height: 1.4; }
+  .pipeline-arrow { display: flex; align-items: center; padding: 0 2px; color: var(--border-bright); font-size: 16px; flex-shrink: 0; }
+
+  /* ============ MERMAID ============ */
+  .mermaid-wrap {
+    position: relative; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 32px 24px; overflow: auto; margin: 12px 0;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .mermaid-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+  .mermaid-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .mermaid-inner { transform-origin: 0 0; cursor: grab; }
+  .mermaid-inner.dragging { cursor: grabbing; }
+  .zoom-controls {
+    position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; z-index: 10;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 2px;
+  }
+  .zoom-controls button {
+    width: 28px; height: 28px; border: none; background: transparent;
+    color: var(--text-dim); font-family: var(--font-mono); font-size: 14px;
+    cursor: pointer; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .zoom-controls button:hover { background: var(--border); color: var(--text); }
+  .mermaid .nodeLabel { color: var(--text) !important; }
+  .mermaid .edgeLabel { color: var(--text-dim) !important; background-color: var(--bg) !important; }
+  .mermaid .edgeLabel rect { fill: var(--bg) !important; }
+  .mermaid .nodeLabel { font-family: var(--font-body) !important; font-size: 14px !important; }
+  .mermaid .edgeLabel { font-family: var(--font-mono) !important; font-size: 12px !important; }
+  .mermaid .node rect, .mermaid .node circle, .mermaid .node polygon { stroke-width: 1.5px; }
+  .mermaid .edge-pattern-solid { stroke-width: 1.5px; }
+
+  /* ============ FOCUS OVERLAY ============ */
+  .focus-overlay { display: none; position: fixed; inset: 0; z-index: 9999; background: var(--bg); }
+  .focus-overlay.active { display: block; }
+  .focus-canvas { position: absolute; inset: 0; bottom: 48px; overflow: hidden; cursor: grab; }
+  .focus-canvas.is-dragging { cursor: grabbing; }
+  .focus-canvas svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; transition: transform 0.25s ease; }
+  .focus-canvas.no-transition svg { transition: none; }
+  .focus-toolbar {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 48px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .focus-toolbar button {
+    background: var(--border); color: var(--text); border: none; border-radius: 4px;
+    width: 32px; height: 32px; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .focus-toolbar button:hover { background: var(--accent); }
+  .focus-zoom-label { font-size: 13px; color: var(--text-dim); min-width: 48px; text-align: center; font-family: var(--font-mono); }
+
+  /* ============ FILE LINK ============ */
+  .ve-file-link {
+    font-family: var(--font-mono); color: var(--accent-link, var(--accent)); text-decoration: underline;
+    text-decoration-style: dotted; text-underline-offset: 2px; cursor: pointer; font-size: 12px;
+  }
+  .ve-file-link:hover { text-decoration-style: solid; }
+  .ve-file-link::after { content: ' ↗'; font-size: 0.75em; opacity: 0.6; }
+
+  /* ============ COLLAPSIBLE ============ */
+  details.ve-collapsible { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+  details.ve-collapsible summary {
+    padding: 14px 20px; background: var(--surface); font-family: var(--font-mono);
+    font-size: 12px; font-weight: 600; cursor: pointer; list-style: none;
+    display: flex; align-items: center; gap: 8px; color: var(--text); transition: background 0.15s ease;
+  }
+  details.ve-collapsible summary:hover { background: var(--surface-elevated, var(--surface)); }
+  details.ve-collapsible summary::-webkit-details-marker { display: none; }
+  details.ve-collapsible summary::before { content: '▸'; font-size: 11px; color: var(--text-dim); transition: transform 0.15s ease; }
+  details.ve-collapsible[open] summary::before { transform: rotate(90deg); }
+  details.ve-collapsible .ve-collapsible__body { padding: 16px 20px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; color: var(--text-dim); }
+
+  /* ============ THREE COL ============ */
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  /* ============ MARKDOWN CONTENT ============ */
+  .md-content p { font-size: 14px; line-height: 1.7; margin-bottom: 12px; }
+  .md-content ul, .md-content ol { font-size: 13px; line-height: 1.8; margin-bottom: 12px; padding-left: 20px; }
+  .md-content h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+  .md-content h4 { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  .md-content a { color: var(--accent-link, var(--accent)); }
+  .md-content blockquote { border-left: 3px solid var(--accent); padding-left: 14px; color: var(--text-dim); margin: 12px 0; }
+
+  /* ============ RESPONSIVE ============ */
+  @media (max-width: 900px) {
+    .wrap { grid-template-columns: 1fr; }
+    .toc { position: relative; top: 0; flex-direction: row; flex-wrap: wrap; max-height: none; overflow-y: visible; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 8px; }
+    .toc-title { display: none; }
+    .toc a { border-left: none; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; }
+    .toc a.active { border-left-color: transparent; border-bottom-color: var(--accent); }
+  }
+  @media (max-width: 768px) {
+    body { padding: 16px; }
+    h1 { font-size: 24px; }
+    .ve-inner-grid { grid-template-columns: 1fr; }
+    .ve-kpi-row { grid-template-columns: 1fr 1fr; }
+    .three-col { grid-template-columns: 1fr; }
+    .pipeline { flex-wrap: wrap; gap: 6px; }
+    .pipeline-arrow { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Focus overlay for Mermaid fullscreen -->
+<div class="focus-overlay" id="focus-overlay">
+  <div class="focus-canvas" id="focus-canvas"></div>
+  <div class="focus-toolbar">
+    <button onclick="focusZoomBy(1.3)" title="Zoom in">+</button>
+    <button onclick="focusZoomBy(0.7)" title="Zoom out">&minus;</button>
+    <button onclick="focusFit()" title="Fit">&#8634;</button>
+    <span class="focus-zoom-label" id="focus-zoom-label">100%</span>
+    <button onclick="closeFocus()" title="Close" style="margin-left:16px">&times;</button>
+  </div>
+</div>
+
+<!-- Main content container — populated by renderPage() -->
+<div class="wrap" id="app">
+  <nav class="toc" id="toc"><div class="toc-title">Contents</div></nav>
+  <div class="main" id="main"></div>
+</div>
+
+<!-- ============ DATA PLACEHOLDER ============ -->
+<!-- The skill replaces this object with the actual page data -->
+<script>
+const DATA = {
+  "title": "Configen Resource Module",
+  "subtitle": "architecture report — Model\\Infra\\Resource — infrastructure",
+  "palette": "cool-slate",
+  "sections": [
+    {
+      "id": "s-overview",
+      "type": "hero",
+      "heading": "Overview",
+      "label": "Module Summary",
+      "color": "accent",
+      "content": "The **Resource** module is the foundational infrastructure layer of the Configen configuration generation system. It defines the three-tier object model — `ResourceBase` → `ResourceInfoBase` → `ResourceManifestBase` — that transforms user-declared resource definitions into location-aware, environment-specific JSON manifests consumed by Ev2 for Azure deployment.",
+      "kpis": [
+        { "value": "50+", "label": "Source Files", "color": "domain-1" },
+        { "value": "3", "label": "Tier Architecture", "color": "domain-2" },
+        { "value": "12", "label": "Subdirectories", "color": "domain-3" },
+        { "value": "6", "label": "Resource Subsystems", "color": "accent" }
+      ],
+      "legend": [
+        { "label": "Resource Base", "color": "domain-1" },
+        { "label": "Manifest", "color": "domain-2" },
+        { "label": "Identity / KeyVault", "color": "domain-3" },
+        { "label": "Composite", "color": "domain-4" },
+        { "label": "Infrastructure", "color": "domain-5" }
+      ]
+    },
+    {
+      "id": "s-tiers",
+      "type": "pipeline",
+      "heading": "Three-Tier Model",
+      "label": "Definition → Materialization → Serialization",
+      "color": "domain-1",
+      "content": "Every Azure resource follows a three-phase lifecycle. The user declares a `ResourceBase` (topology-independent). Configen materializes it into `ResourceInfoBase` instances per environment/datacenter. Each info produces a `ResourceManifestBase` that serializes to JSON for Ev2 deployment.",
+      "steps": [
+        { "num": "TIER 1", "name": "ResourceBase", "detail": "User-defined\\nTopology-independent", "color": "domain-1" },
+        { "num": "EXPAND", "name": "ToResourceInfos()", "detail": "Per env/dc\\n+ Adjustments", "color": "accent" },
+        { "num": "TIER 2", "name": "ResourceInfoBase", "detail": "Materialized\\nLocation-aware", "color": "domain-2" },
+        { "num": "SERIALIZE", "name": "GetManifest()", "detail": "Cached\\nJSON-ready", "color": "accent" },
+        { "num": "TIER 3", "name": "ResourceManifestBase", "detail": "Ev2 manifest\\nJSON output", "color": "domain-2" }
+      ]
+    },
+    {
+      "type": "callout",
+      "content": "**Lifecycle:** Constructor → `ResourceAdjustment<T>` per-dc modifications → `PostResourceInitHook()` → `ValidateNoThrow()` → added to `ResourceCache` singleton."
+    },
+    {
+      "id": "s-hierarchy",
+      "type": "mermaid",
+      "heading": "Class Hierarchy",
+      "label": "Inheritance Diagram",
+      "color": "domain-1",
+      "code": "graph TD\n  RB[\"ResourceBase\"]\n  CRB[\"CompositeResourceBase\"]\n  KV[\"KeyVault\"]\n  Cert[\"Certificate\"]\n  AAD[\"AadApp\"]\n  AO[\"AadObject\"]\n  AAR[\"AadAppResolver\"]\n  RG[\"ResourceGroup\"]\n  RA[\"RoleAssignment\"]\n\n  RB --> CRB\n  RB --> KV\n  RB --> Cert\n  RB --> AAD\n  RB --> AO\n  RB --> AAR\n  RB --> RG\n  RB --> RA\n\n  RIB[\"ResourceInfoBase\"]\n  RIBT[\"ResourceInfoBase&lt;T&gt;\"]\n  CRIB[\"CompositeResourceInfoBase\"]\n  EV2[\"Ev2ExtensionInfoBase\"]\n  KVI[\"KeyVaultInfo\"]\n  AADI[\"AadAppInfo\"]\n  RGI[\"ResourceGroupInfo\"]\n  RAI[\"RoleAssignmentInfo\"]\n\n  RIB --> RIBT\n  RIB --> CRIB\n  RIB --> EV2\n  RIB --> RAI\n  RIBT --> KVI\n  RIBT --> AADI\n  RIBT --> RGI\n\n  RMB[\"ResourceManifestBase\"]\n  NMB[\"NestedManifestBase&lt;T&gt;\"]\n  KVM[\"KeyVaultManifest\"]\n  AADM[\"AadAppManifest\"]\n  RGM[\"ResourceGroupManifest\"]\n  CM[\"CertificateManifest\"]\n  SM[\"SecretManifest\"]\n\n  RMB --> KVM\n  RMB --> AADM\n  RMB --> RGM\n  NMB --> CM\n  NMB --> SM\n\n  classDef tier1 fill:#3b6fc222,stroke:#3b6fc2,stroke-width:2px\n  classDef tier2 fill:#7c5cbf22,stroke:#7c5cbf,stroke-width:2px\n  classDef tier3 fill:#2e8a8a22,stroke:#2e8a8a,stroke-width:2px\n  classDef nested fill:#c25a6e22,stroke:#c25a6e,stroke-width:2px\n\n  class RB,CRB,KV,Cert,AAD,AO,AAR,RG,RA tier1\n  class RIB,RIBT,CRIB,EV2,KVI,AADI,RGI,RAI tier2\n  class RMB,KVM,AADM,RGM tier3\n  class NMB,CM,SM nested",
+      "legend": [
+        { "label": "Tier 1: ResourceBase", "color": "domain-1" },
+        { "label": "Tier 2: ResourceInfoBase", "color": "domain-2" },
+        { "label": "Tier 3: Manifests", "color": "domain-3" },
+        { "label": "Nested Manifests", "color": "domain-4" }
+      ]
+    },
+    {
+      "id": "s-base-types",
+      "type": "card",
+      "heading": "Core Base Types",
+      "domain": "domain-1",
+      "label": "ResourceBase",
+      "content": "Abstract foundation for all Azure resources. Declares topology-independent properties and the `ToResourceInfos()` expansion contract.",
+      "items": [
+        { "title": "Subject", "desc": "Unique resource identifier within the topology" },
+        { "title": "NameCreator", "desc": "Delegate `(env, dc) → string` for resource naming" },
+        { "title": "ResourceGroupRef", "desc": "`ManifestReference<ResourceGroupManifest>`" },
+        { "title": "DeploymentWave", "desc": "Controls deployment ordering" },
+        { "title": "UsageScope", "desc": "Dc / Geo / Environment scope" },
+        { "title": "RolloutFailurePolicyCreator", "desc": "Ev2 retry/continue policy factory" }
+      ],
+      "fileLinks": [
+        { "name": "ResourceBase.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceBase.cs" }
+      ]
+    },
+    {
+      "type": "card",
+      "domain": "domain-1",
+      "label": "ResourceInfoBase / ResourceInfoBase<T>",
+      "content": "Materialized resource instance bound to a specific environment and datacenter. Generic variant carries the originating `ResourceBase` type.",
+      "items": [
+        { "title": "Name / Subject", "desc": "Resolved resource name in this env/dc" },
+        { "title": "Environment / DataCenter", "desc": "Location-binding context" },
+        { "title": "GetManifest()", "desc": "Abstract → returns `IResourceManifest`" },
+        { "title": "ValidateNoThrow()", "desc": "Post-construction validation" },
+        { "title": "GetDependsOnResources()", "desc": "Dependency graph edges" },
+        { "title": "GetResourceCacheKey()", "desc": "Key for `ResourceCache` lookups" }
+      ],
+      "fileLinks": [
+        { "name": "ResourceInfoBase.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceInfoBase.cs" }
+      ]
+    },
+    {
+      "type": "card",
+      "domain": "domain-2",
+      "label": "ResourceManifestBase",
+      "content": "Final serializable form consumed by Ev2. Produces the JSON deployment manifest with ARM resource IDs and provider details.",
+      "items": [
+        { "title": "AzureProvider", "desc": "Abstract — e.g. `Microsoft.KeyVault/vaults`" },
+        { "title": "GetResourceId()", "desc": "Full ARM resource ID" },
+        { "title": "ManifestProviderDetails", "desc": "Assembly/version metadata" },
+        { "title": "SetResourceDependencies()", "desc": "Populates external/internal deps" }
+      ],
+      "fileLinks": [
+        { "name": "ResourceManifestBase.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceManifestBase.cs" }
+      ]
+    },
+    {
+      "id": "s-composite",
+      "type": "card",
+      "heading": "Composite Pattern",
+      "domain": "domain-4",
+      "label": "CompositeResourceBase & CompositeResourceInfoBase",
+      "content": "Container pattern for resources that own child resources (e.g., a service with multiple KeyVaults, RGs, and role assignments). `CompositeResourceBase` manages `ChildrenResources`, `ExternalResources`, and `ServiceValidationResources`, propagating Deploy flags and RolloutIds downward. Its info counterpart lazily expands children across datacenters.",
+      "items": [
+        { "title": "AddChildResource()", "desc": "Registers a child `ResourceBase`" },
+        { "title": "AddExternalResource()", "desc": "Cross-service resource reference" },
+        { "title": "Adjust<T>()", "desc": "Apply per-dc adjustments to typed children" },
+        { "title": "GetSelfResourceInfos()", "desc": "Own infos before child expansion" }
+      ],
+      "fileLinks": [
+        { "name": "CompositeResourceBase.cs", "path": "D:/git/configen/Model/Infra/Resource/CompositeResourceBase.cs" },
+        { "name": "CompositeResourceInfoBase.cs", "path": "D:/git/configen/Model/Infra/Resource/CompositeResourceInfoBase.cs" }
+      ]
+    },
+    {
+      "id": "s-manifests",
+      "type": "card",
+      "heading": "Manifests & Nesting",
+      "domain": "domain-2",
+      "label": "NestedManifestBase<T>",
+      "content": "For manifests logically embedded inside a parent manifest (e.g., `CertificateManifest` inside `KeyVaultManifest`). Implements `INestedManifest<T>` and `ITranslatableManifest`. The parent provides the container context; nested manifests still get their own `GetResourceId()` and deployment dependency tracking.",
+      "fileLinks": [
+        { "name": "NestedManifestBase.cs", "path": "D:/git/configen/Model/Infra/Resource/NestedManifestBase.cs" }
+      ]
+    },
+    {
+      "type": "table",
+      "headers": ["Nested Manifest", "Parent Type", "Example"],
+      "rows": [
+        ["`CertificateManifest`", "`KeyVaultManifest`", "TLS cert inside Key Vault"],
+        ["`SecretManifest`", "`KeyVaultManifest`", "Connection string secret"]
+      ]
+    },
+    {
+      "type": "card",
+      "domain": "domain-2",
+      "label": "Manifest References",
+      "content": "`ManifestReference<T>` is a type-safe pointer to another manifest instance, resolved at runtime via `ResourceCache`. Supports `ThisDc` and `PairedDc` targeting. `ManifestReferenceWithExplicitType` wraps this for polymorphic scenarios where the generic type isn't known at compile time.",
+      "items": [
+        { "title": "ManifestReference<T>", "desc": "Type-safe; resolves via implicit conversion to `T`" },
+        { "title": "ManifestReferenceWithExplicitType", "desc": "Runtime type info for identity refs" },
+        { "title": "ManifestProviderDetails", "desc": "Assembly/version provenance tracking" },
+        { "title": "StandaloneManifestAttribute", "desc": "Marks resource for separate NuGet manifest package" }
+      ]
+    },
+    {
+      "id": "s-identity",
+      "type": "card",
+      "heading": "Identity & Security",
+      "domain": "domain-3",
+      "label": "Unified Identity Model",
+      "content": "`UnifiedIdentity` is a polymorphic wrapper that can reference an `AadObject` (group/user), `ManagedIdentity`, or `AadApp`. It carries an `AccessScope` and `ReferenceType`. The materialized `UnifiedIdentityEntry` resolves the actual `ObjectId` and `PrincipalType` per env/dc.",
+      "items": [
+        { "title": "UnifiedIdentity", "desc": "Polymorphic: AadObject | ManagedIdentity | AadApp" },
+        { "title": "UnifiedIdentityEntry", "desc": "Resolved identity with `ObjectId`, `PrincipalType`" },
+        { "title": "RoleAssignment", "desc": "RBAC binding: identity + role + scope" },
+        { "title": "KeyVaultAccessPolicy", "desc": "Data-plane access: identity + permissions" }
+      ],
+      "fileLinks": [
+        { "name": "UnifiedIdentity.cs", "path": "D:/git/configen/Model/Infra/Resource/UnifiedIdentity.cs" },
+        { "name": "UnifiedIdentityEntry.cs", "path": "D:/git/configen/Model/Infra/Resource/UnifiedIdentityEntry.cs" }
+      ]
+    },
+    {
+      "type": "card",
+      "domain": "domain-3",
+      "label": "Role Assignments",
+      "content": "`RoleAssignment` extends `ResourceBase` and wraps a `UnifiedIdentity` + `AzureRole` enum (80+ built-in roles). Static `Create<T>()` factories bind a role assignment to any resource type. `RoleAssignmentInfo` generates a composite Subject key: resource+identity+role.",
+      "fileLinks": [
+        { "name": "RoleAssignment.cs", "path": "D:/git/configen/Model/Infra/Resource/RoleAssignment/RoleAssignment.cs" },
+        { "name": "RoleAssignmentInfo.cs", "path": "D:/git/configen/Model/Infra/Resource/RoleAssignment/RoleAssignmentInfo.cs" }
+      ]
+    },
+    {
+      "id": "s-keyvault",
+      "type": "card",
+      "heading": "KeyVault Subsystem",
+      "domain": "domain-3",
+      "label": "KeyVault & Nested Resources",
+      "content": "`KeyVault` extends `ResourceBase` and acts as a container for certificates, secrets, keys, and access policies. `KeyVaultInfo` constructs all child resources in its constructor. The manifest produces nested `CertificateManifest` and `SecretManifest` instances via `GetNestedManifests()`.",
+      "items": [
+        { "title": "KeyVault", "desc": "Azure Key Vault definition" },
+        { "title": "KeyVaultInfo", "desc": "Materialized with certs, keys, secrets" },
+        { "title": "KeyVaultManifest", "desc": "Provider: `Microsoft.KeyVault/vaults`" },
+        { "title": "Certificate", "desc": "Factory: Geneva, Client, Server" },
+        { "title": "Secret", "desc": "Standalone; materialized to `SecretEntry` per dc" },
+        { "title": "KeyVaultAccessPolicy", "desc": "Data-plane ACL via `UnifiedIdentityEntry`" }
+      ],
+      "fileLinks": [
+        { "name": "KeyVault.cs", "path": "D:/git/configen/Model/Infra/Resource/KeyVault/KeyVault.cs" },
+        { "name": "KeyVaultInfo.cs", "path": "D:/git/configen/Model/Infra/Resource/KeyVault/KeyVaultInfo.cs" },
+        { "name": "KeyVaultManifest.cs", "path": "D:/git/configen/Model/Infra/Resource/KeyVault/KeyVaultManifest.cs" }
+      ]
+    },
+    {
+      "id": "s-aad",
+      "type": "card",
+      "heading": "AAD Subsystem",
+      "domain": "domain-3",
+      "label": "AadApp, AadObject & AadAppResolver",
+      "content": "`AadApp` models Azure AD applications (AuthN/AuthZ) with support for federated identity credentials, OAuth2 permission scopes, and app roles. `AadObject` represents identity primitives (users, groups). `AadAppResolver` is an internal deployment resource that resolves AAD app object IDs during Ev2 rollout.",
+      "items": [
+        { "title": "AadApp", "desc": "AD application definition" },
+        { "title": "AadAppInfo", "desc": "Validates URIs, roles, fed IDs" },
+        { "title": "AadAppManifest", "desc": "`Microsoft.Identity/applications`" },
+        { "title": "AadObject", "desc": "Identity primitive" },
+        { "title": "AadAppResolver", "desc": "Object ID resolution at deploy time" },
+        { "title": "AadAppOAuth2PermissionScope", "desc": "Delegated permission scope definition" }
+      ],
+      "fileLinks": [
+        { "name": "AadApp.cs", "path": "D:/git/configen/Model/Infra/Resource/AadApp/AadApp.cs" },
+        { "name": "AadAppInfo.cs", "path": "D:/git/configen/Model/Infra/Resource/AadApp/AadAppInfo.cs" },
+        { "name": "AadAppResolver.cs", "path": "D:/git/configen/Model/Infra/Resource/AadAppResolver/AadAppResolver.cs" }
+      ]
+    },
+    {
+      "id": "s-deps",
+      "type": "card",
+      "heading": "Dependency Tracking",
+      "domain": "accent",
+      "label": "ResourceDependency & ResourceCache",
+      "content": "`ResourceDependency` tracks edges between manifests for Ev2 deployment ordering. `ResourceCache` is the singleton that holds all expanded `ResourceInfoBase` instances and resolves `ManifestReference<T>` lookups with scope-aware resolution (Dc/Geo/Environment).",
+      "items": [
+        { "title": "ResourceDependency", "desc": "Value object: ManifestType + Subject + Env + DC" },
+        { "title": "ResourceCache", "desc": "Singleton; `Initialize()`, `GetManifest<T>()`, `TryGetManifest<T>()`" },
+        { "title": "ChildResourceUsageGlobalScopeResolver", "desc": "Cross-parent child lookup for global-scope resources" },
+        { "title": "ManifestReference<T>", "desc": "Type-safe pointer resolved via cache at runtime" }
+      ],
+      "fileLinks": [
+        { "name": "ResourceDependency.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceDependency.cs" },
+        { "name": "ResourceCache.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceCache.cs" }
+      ]
+    },
+    {
+      "id": "s-deploy",
+      "type": "card",
+      "heading": "Deployment & Waves",
+      "domain": "orange",
+      "label": "DeploymentWave & RolloutFailurePolicy",
+      "content": "`DeploymentWave` is a value struct controlling deployment ordering — resources in lower waves deploy first. `RolloutFailurePolicy` configures Ev2 retry/continue behavior with pattern-matched failure conditions."
+    },
+    {
+      "type": "table",
+      "headers": ["Type", "Purpose", "Key Members"],
+      "rows": [
+        ["`DeploymentWave`", "Ordering control", "`Wave` (uint), `ResolutionScope`"],
+        ["`RolloutFailurePolicy`", "Ev2 failure handling", "`RetryPolicy`, `ContinuePolicy`, `FailureConditions`"],
+        ["`ResourceAdjustment<T>`", "Per-dc modifications", "`Adjust(dc, resource)` callback"]
+      ]
+    },
+    {
+      "id": "s-infra",
+      "type": "card",
+      "heading": "Supporting Infrastructure",
+      "domain": "domain-5",
+      "label": "TypeLoader, AssembliesProvider & FileGenTypeProvider",
+      "content": "These utility types break circular assembly dependencies and provide runtime discovery of ConfigGen types.",
+      "items": [
+        { "title": "TypeLoader", "desc": "Reflection factory: scans assemblies for concrete implementations" },
+        { "title": "AssembliesProvider", "desc": "BFS assembly reference graph walker for ConfigGen DLLs" },
+        { "title": "FileGenTypeProvider", "desc": "DI bridge for `Ev2FilesGeneration` types" },
+        { "title": "IRemoveResourceInfoFactory", "desc": "Factory hook for resource deletion logic" }
+      ],
+      "fileLinks": [
+        { "name": "TypeLoader.cs", "path": "D:/git/configen/Model/Infra/Resource/TypeLoader.cs" },
+        { "name": "AssembliesProvider.cs", "path": "D:/git/configen/Model/Infra/Resource/AssembliesProvider.cs" },
+        { "name": "FileGenTypeProvider.cs", "path": "D:/git/configen/Model/Infra/Resource/FileGenTypeProvider.cs" }
+      ]
+    },
+    {
+      "type": "table",
+      "headers": ["Type", "Category", "Description"],
+      "rows": [
+        ["`ResourceGroup`", "Infra", "Azure Resource Group; references an `AzureSubscription`"],
+        ["`AzureSubscription`", "Infra", "Subscription definition with `PlannedQuota`"],
+        ["`FirewallRule`", "Network", "Network-level firewall rule definition"],
+        ["`ServiceValidationInfo`", "Validation", "Post-deployment validation step"],
+        ["`NrpNspResourceAssociationValidator`", "Validation", "NSP resource association checks"],
+        ["`CustomerManagedKeyExtensions`", "Security", "CMK name/subject/secret generation helpers"],
+        ["`FederatedIdentityCredentialDefinition`", "Identity", "Federated credential for workload identity"]
+      ]
+    },
+    {
+      "id": "s-files",
+      "type": "file-inventory",
+      "heading": "File Inventory",
+      "groups": [
+        {
+          "title": "Root Files (24 files)",
+          "files": [
+            { "name": "ResourceBase.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceBase.cs" },
+            { "name": "ResourceInfoBase.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceInfoBase.cs" },
+            { "name": "ResourceManifestBase.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceManifestBase.cs" },
+            { "name": "CompositeResourceBase.cs", "path": "D:/git/configen/Model/Infra/Resource/CompositeResourceBase.cs" },
+            { "name": "CompositeResourceInfoBase.cs", "path": "D:/git/configen/Model/Infra/Resource/CompositeResourceInfoBase.cs" },
+            { "name": "NestedManifestBase.cs", "path": "D:/git/configen/Model/Infra/Resource/NestedManifestBase.cs" },
+            { "name": "ResourceCache.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceCache.cs" },
+            { "name": "ResourceDependency.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceDependency.cs" },
+            { "name": "DeploymentWave.cs", "path": "D:/git/configen/Model/Infra/Resource/DeploymentWave.cs" },
+            { "name": "TypeLoader.cs", "path": "D:/git/configen/Model/Infra/Resource/TypeLoader.cs" },
+            { "name": "RolloutFailurePolicy.cs", "path": "D:/git/configen/Model/Infra/Resource/RolloutFailurePolicy.cs" },
+            { "name": "ResourceAdjustment.cs", "path": "D:/git/configen/Model/Infra/Resource/ResourceAdjustment.cs" },
+            { "name": "Ev2ExtensionInfoBase.cs", "path": "D:/git/configen/Model/Infra/Resource/Ev2ExtensionInfoBase.cs" },
+            { "name": "ManifestProviderDetails.cs", "path": "D:/git/configen/Model/Infra/Resource/ManifestProviderDetails.cs" },
+            { "name": "ManifestReference.cs", "path": "D:/git/configen/Model/Infra/Resource/ManifestReference.cs" },
+            { "name": "ManifestReferenceWithExplicitType.cs", "path": "D:/git/configen/Model/Infra/Resource/ManifestReferenceWithExplicitType.cs" },
+            { "name": "StandaloneManifestAttribute.cs", "path": "D:/git/configen/Model/Infra/Resource/StandaloneManifestAttribute.cs" },
+            { "name": "AssembliesProvider.cs", "path": "D:/git/configen/Model/Infra/Resource/AssembliesProvider.cs" },
+            { "name": "FileGenTypeProvider.cs", "path": "D:/git/configen/Model/Infra/Resource/FileGenTypeProvider.cs" },
+            { "name": "ChildResourceUsageGlobalScopeResolver.cs", "path": "D:/git/configen/Model/Infra/Resource/ChildResourceUsageGlobalScopeResolver.cs" },
+            { "name": "UnifiedIdentity.cs", "path": "D:/git/configen/Model/Infra/Resource/UnifiedIdentity.cs" },
+            { "name": "UnifiedIdentityEntry.cs", "path": "D:/git/configen/Model/Infra/Resource/UnifiedIdentityEntry.cs" },
+            { "name": "CustomerManagedKeyExtensions.cs", "path": "D:/git/configen/Model/Infra/Resource/CustomerManagedKeyExtensions.cs" },
+            { "name": "IRemoveResourceInfoFactory.cs", "path": "D:/git/configen/Model/Infra/Resource/IRemoveResourceInfoFactory.cs" }
+          ]
+        },
+        {
+          "title": "Subdirectories (12 directories)",
+          "headers": ["Directory", "Key Types"],
+          "files": [
+            { "path": "D:/git/configen/Model/Infra/Resource/KeyVault", "columns": ["KeyVault/", "`KeyVault`, `KeyVaultInfo`, `KeyVaultManifest`, `Secret`, `Certificate`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/AadApp", "columns": ["AadApp/", "`AadApp`, `AadAppInfo`, `AadAppManifest`, `AadAppExtensions`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/AadAppResolver", "columns": ["AadAppResolver/", "`AadAppResolver`, `AadAppResolverInfo`, `AadAppResolverManifest`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/Identity", "columns": ["Identity/", "`AadObject`, `AadObjectManifest`, `FederatedIdentityCredentialDefinition`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/KeyVaultAccessPolicy", "columns": ["KeyVaultAccessPolicy/", "`KeyVaultAccessPolicy`, `KeyVaultAccessPolicyInfo`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/ResourceGroup", "columns": ["ResourceGroup/", "`ResourceGroup`, `ResourceGroupInfo`, `ResourceGroupManifest`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/RoleAssignment", "columns": ["RoleAssignment/", "`RoleAssignment`, `RoleAssignmentInfo`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/AzureSubscription", "columns": ["AzureSubscription/", "`AzureSubscription`, `AzureSubscriptionManifest`, `PlannedQuota`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/FirewallRule", "columns": ["FirewallRule/", "`FirewallRule` resource definition"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/ServiceValidation", "columns": ["ServiceValidation/", "`ServiceValidationInfo`, `ServiceValidationManifest`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/Validation", "columns": ["Validation/", "`NrpNspResourceAssociationValidator`"] },
+            { "path": "D:/git/configen/Model/Infra/Resource/IHttpToShellExtFactories", "columns": ["IHttpToShellExtFactories/", "Shell extension factories for Ev2"] }
+          ]
+        }
+      ]
+    }
+  ]
+};
+</script>
+
+<!-- ============ PALETTES ============ -->
+<script>
+const PALETTES = {
+  "cool-slate": {
+    fonts: "https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap",
+    light: {
+      "--font-body":"'Sora','Segoe UI',sans-serif","--font-mono":"'IBM Plex Mono','Consolas',monospace",
+      "--bg":"#f4f6f9","--surface":"#eaecf1","--surface2":"#e0e3ea","--surface-elevated":"#ffffff",
+      "--border":"rgba(60,75,100,0.10)","--border-bright":"rgba(60,75,100,0.24)",
+      "--text":"#1e293b","--text-dim":"#64748b",
+      "--accent":"#3b6fc2","--accent-dim":"rgba(59,111,194,0.12)","--accent-link":"#3b6fc2",
+      "--green":"#1a9a5c","--green-dim":"rgba(26,154,92,0.12)",
+      "--red":"#dc3545","--red-dim":"rgba(220,53,69,0.12)",
+      "--orange":"#d97706","--orange-dim":"rgba(217,119,6,0.12)",
+      "--domain-1":"#3b6fc2","--domain-1-dim":"rgba(59,111,194,0.12)",
+      "--domain-2":"#7c5cbf","--domain-2-dim":"rgba(124,92,191,0.12)",
+      "--domain-3":"#2e8a8a","--domain-3-dim":"rgba(46,138,138,0.12)",
+      "--domain-4":"#c25a6e","--domain-4-dim":"rgba(194,90,110,0.12)",
+      "--domain-5":"#5a7a3a","--domain-5-dim":"rgba(90,122,58,0.12)"
+    },
+    dark: {
+      "--bg":"#0f1724","--surface":"#182038","--surface2":"#1e2844","--surface-elevated":"#243050",
+      "--border":"rgba(148,175,220,0.10)","--border-bright":"rgba(148,175,220,0.22)",
+      "--text":"#e2e8f0","--text-dim":"#7a8baa",
+      "--accent":"#5b9cf5","--accent-dim":"rgba(91,156,245,0.16)","--accent-link":"#5b9cf5",
+      "--green":"#34d888","--green-dim":"rgba(52,216,136,0.16)",
+      "--red":"#f56565","--red-dim":"rgba(245,101,101,0.16)",
+      "--orange":"#f5a623","--orange-dim":"rgba(245,166,35,0.16)",
+      "--domain-1":"#5b9cf5","--domain-1-dim":"rgba(91,156,245,0.16)",
+      "--domain-2":"#a78bfa","--domain-2-dim":"rgba(167,139,250,0.16)",
+      "--domain-3":"#4ecdc4","--domain-3-dim":"rgba(78,205,196,0.16)",
+      "--domain-4":"#f087a0","--domain-4-dim":"rgba(240,135,160,0.16)",
+      "--domain-5":"#8bc264","--domain-5-dim":"rgba(139,194,100,0.16)"
+    }
+  },
+  "warm-terracotta": {
+    fonts: "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap",
+    light: {
+      "--font-body":"'Instrument Serif',Georgia,serif","--font-mono":"'JetBrains Mono','Cascadia Code',monospace",
+      "--bg":"#faf6f1","--surface":"#f2ebe3","--surface2":"#ede4d9","--surface-elevated":"#ffffff",
+      "--border":"rgba(120,80,50,0.12)","--border-bright":"rgba(120,80,50,0.28)",
+      "--text":"#3d2b1f","--text-dim":"#8c7565",
+      "--accent":"#c2613a","--accent-dim":"rgba(194,97,58,0.15)","--accent-link":"#c2613a",
+      "--green":"#5a8a4a","--green-dim":"rgba(90,138,74,0.15)",
+      "--red":"#b84233","--red-dim":"rgba(184,66,51,0.15)",
+      "--orange":"#c87f2a","--orange-dim":"rgba(200,127,42,0.15)",
+      "--domain-1":"#c2613a","--domain-1-dim":"rgba(194,97,58,0.15)",
+      "--domain-2":"#7a6340","--domain-2-dim":"rgba(122,99,64,0.15)",
+      "--domain-3":"#9b5e4f","--domain-3-dim":"rgba(155,94,79,0.15)",
+      "--domain-4":"#6a7d5a","--domain-4-dim":"rgba(106,125,90,0.15)",
+      "--domain-5":"#8b6e4e","--domain-5-dim":"rgba(139,110,78,0.15)"
+    },
+    dark: {
+      "--bg":"#1e1714","--surface":"#2a2220","--surface2":"#342b28","--surface-elevated":"#3a302c",
+      "--border":"rgba(210,180,155,0.12)","--border-bright":"rgba(210,180,155,0.25)",
+      "--text":"#e8ddd3","--text-dim":"#9c8b7e",
+      "--accent":"#e07a52","--accent-dim":"rgba(224,122,82,0.18)","--accent-link":"#e07a52",
+      "--green":"#7db86a","--green-dim":"rgba(125,184,106,0.18)",
+      "--red":"#e05a4a","--red-dim":"rgba(224,90,74,0.18)",
+      "--orange":"#e0a040","--orange-dim":"rgba(224,160,64,0.18)",
+      "--domain-1":"#e07a52","--domain-1-dim":"rgba(224,122,82,0.18)",
+      "--domain-2":"#c4a96e","--domain-2-dim":"rgba(196,169,110,0.18)",
+      "--domain-3":"#c88070","--domain-3-dim":"rgba(200,128,112,0.18)",
+      "--domain-4":"#8aad74","--domain-4-dim":"rgba(138,173,116,0.18)",
+      "--domain-5":"#bfa07a","--domain-5-dim":"rgba(191,160,122,0.18)"
+    }
+  },
+  "forest": {
+    fonts: "https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Fira+Code:wght@400;500;600&display=swap",
+    light: {
+      "--font-body":"'DM Sans','Helvetica Neue',sans-serif","--font-mono":"'Fira Code','Cascadia Code',monospace",
+      "--bg":"#f2f5f0","--surface":"#e6ebe2","--surface2":"#dce3d6","--surface-elevated":"#fbfcfa",
+      "--border":"rgba(45,75,40,0.10)","--border-bright":"rgba(45,75,40,0.22)",
+      "--text":"#1a2e18","--text-dim":"#607a5a",
+      "--accent":"#2d7a3f","--accent-dim":"rgba(45,122,63,0.12)","--accent-link":"#2d7a3f",
+      "--green":"#2d8a4e","--green-dim":"rgba(45,138,78,0.12)",
+      "--red":"#c0392b","--red-dim":"rgba(192,57,43,0.12)",
+      "--orange":"#b8860b","--orange-dim":"rgba(184,134,11,0.12)",
+      "--domain-1":"#2d7a3f","--domain-1-dim":"rgba(45,122,63,0.12)",
+      "--domain-2":"#6a5a30","--domain-2-dim":"rgba(106,90,48,0.12)",
+      "--domain-3":"#4a7a7a","--domain-3-dim":"rgba(74,122,122,0.12)",
+      "--domain-4":"#8a5a3a","--domain-4-dim":"rgba(138,90,58,0.12)",
+      "--domain-5":"#5a6a8a","--domain-5-dim":"rgba(90,106,138,0.12)"
+    },
+    dark: {
+      "--bg":"#111a10","--surface":"#1a2818","--surface2":"#223422","--surface-elevated":"#2a3e28",
+      "--border":"rgba(140,190,130,0.10)","--border-bright":"rgba(140,190,130,0.22)",
+      "--text":"#d4e4d0","--text-dim":"#7a9a72",
+      "--accent":"#4ec96a","--accent-dim":"rgba(78,201,106,0.16)","--accent-link":"#4ec96a",
+      "--green":"#4ec96a","--green-dim":"rgba(78,201,106,0.16)",
+      "--red":"#e76f5a","--red-dim":"rgba(231,111,90,0.16)",
+      "--orange":"#e0a840","--orange-dim":"rgba(224,168,64,0.16)",
+      "--domain-1":"#4ec96a","--domain-1-dim":"rgba(78,201,106,0.16)",
+      "--domain-2":"#c4b060","--domain-2-dim":"rgba(196,176,96,0.16)",
+      "--domain-3":"#60bab4","--domain-3-dim":"rgba(96,186,180,0.16)",
+      "--domain-4":"#c49060","--domain-4-dim":"rgba(196,144,96,0.16)",
+      "--domain-5":"#80a0cc","--domain-5-dim":"rgba(128,160,204,0.16)"
+    }
+  },
+  "ocean": {
+    fonts: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Azeret+Mono:wght@400;500;600&display=swap",
+    light: {
+      "--font-body":"'Plus Jakarta Sans','Helvetica Neue',sans-serif","--font-mono":"'Azeret Mono','Consolas',monospace",
+      "--bg":"#f0f6f8","--surface":"#e2eef2","--surface2":"#d4e5ec","--surface-elevated":"#fcfdfe",
+      "--border":"rgba(30,80,110,0.10)","--border-bright":"rgba(30,80,110,0.22)",
+      "--text":"#0e2a3a","--text-dim":"#5a7f94",
+      "--accent":"#0d7c8c","--accent-dim":"rgba(13,124,140,0.12)","--accent-link":"#0d7c8c",
+      "--green":"#0f8a5f","--green-dim":"rgba(15,138,95,0.12)",
+      "--red":"#c43e3e","--red-dim":"rgba(196,62,62,0.12)",
+      "--orange":"#c47a1a","--orange-dim":"rgba(196,122,26,0.12)",
+      "--domain-1":"#0d7c8c","--domain-1-dim":"rgba(13,124,140,0.12)",
+      "--domain-2":"#2a6ab8","--domain-2-dim":"rgba(42,106,184,0.12)",
+      "--domain-3":"#5e5aa0","--domain-3-dim":"rgba(94,90,160,0.12)",
+      "--domain-4":"#1a8a7a","--domain-4-dim":"rgba(26,138,122,0.12)",
+      "--domain-5":"#8a5a6a","--domain-5-dim":"rgba(138,90,106,0.12)"
+    },
+    dark: {
+      "--bg":"#0a1820","--surface":"#12242e","--surface2":"#1a303c","--surface-elevated":"#22404e",
+      "--border":"rgba(100,190,210,0.10)","--border-bright":"rgba(100,190,210,0.22)",
+      "--text":"#d0e8f0","--text-dim":"#6a9ab0",
+      "--accent":"#2cc4d4","--accent-dim":"rgba(44,196,212,0.16)","--accent-link":"#2cc4d4",
+      "--green":"#34d89a","--green-dim":"rgba(52,216,154,0.16)",
+      "--red":"#f06060","--red-dim":"rgba(240,96,96,0.16)",
+      "--orange":"#f0a830","--orange-dim":"rgba(240,168,48,0.16)",
+      "--domain-1":"#2cc4d4","--domain-1-dim":"rgba(44,196,212,0.16)",
+      "--domain-2":"#5aa0f0","--domain-2-dim":"rgba(90,160,240,0.16)",
+      "--domain-3":"#9a8ae0","--domain-3-dim":"rgba(154,138,224,0.16)",
+      "--domain-4":"#30d4ba","--domain-4-dim":"rgba(48,212,186,0.16)",
+      "--domain-5":"#d490a8","--domain-5-dim":"rgba(212,144,168,0.16)"
+    }
+  },
+  "dusk": {
+    fonts: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@300;400;500;600;700&family=Fragment+Mono&display=swap",
+    light: {
+      "--font-body":"'Bricolage Grotesque','Georgia',sans-serif","--font-mono":"'Fragment Mono','Cascadia Code',monospace",
+      "--bg":"#f8f4fa","--surface":"#eee6f4","--surface2":"#e4daea","--surface-elevated":"#fdfcfe",
+      "--border":"rgba(90,50,120,0.10)","--border-bright":"rgba(90,50,120,0.22)",
+      "--text":"#2a1840","--text-dim":"#7a6890",
+      "--accent":"#8a3ab0","--accent-dim":"rgba(138,58,176,0.12)","--accent-link":"#8a3ab0",
+      "--green":"#3a8a5a","--green-dim":"rgba(58,138,90,0.12)",
+      "--red":"#c4384a","--red-dim":"rgba(196,56,74,0.12)",
+      "--orange":"#c87a20","--orange-dim":"rgba(200,122,32,0.12)",
+      "--domain-1":"#8a3ab0","--domain-1-dim":"rgba(138,58,176,0.12)",
+      "--domain-2":"#c45a30","--domain-2-dim":"rgba(196,90,48,0.12)",
+      "--domain-3":"#5a5ac0","--domain-3-dim":"rgba(90,90,192,0.12)",
+      "--domain-4":"#b04a80","--domain-4-dim":"rgba(176,74,128,0.12)",
+      "--domain-5":"#6a8a3a","--domain-5-dim":"rgba(106,138,58,0.12)"
+    },
+    dark: {
+      "--bg":"#160e22","--surface":"#221838","--surface2":"#2e2248","--surface-elevated":"#3a2c58",
+      "--border":"rgba(180,150,220,0.10)","--border-bright":"rgba(180,150,220,0.22)",
+      "--text":"#e8daf4","--text-dim":"#9480aa",
+      "--accent":"#c470f0","--accent-dim":"rgba(196,112,240,0.16)","--accent-link":"#c470f0",
+      "--green":"#5ad88a","--green-dim":"rgba(90,216,138,0.16)",
+      "--red":"#f06070","--red-dim":"rgba(240,96,112,0.16)",
+      "--orange":"#f0a840","--orange-dim":"rgba(240,168,64,0.16)",
+      "--domain-1":"#c470f0","--domain-1-dim":"rgba(196,112,240,0.16)",
+      "--domain-2":"#f09050","--domain-2-dim":"rgba(240,144,80,0.16)",
+      "--domain-3":"#8a8af0","--domain-3-dim":"rgba(138,138,240,0.16)",
+      "--domain-4":"#e070b0","--domain-4-dim":"rgba(224,112,176,0.16)",
+      "--domain-5":"#a0d060","--domain-5-dim":"rgba(160,208,96,0.16)"
+    }
+  },
+  "sand": {
+    fonts: "https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+Mono:wght@400;500;600&display=swap",
+    light: {
+      "--font-body":"'Crimson Pro','Georgia',serif","--font-mono":"'Noto Sans Mono','Consolas',monospace",
+      "--bg":"#f8f4ec","--surface":"#f0e8da","--surface2":"#e8dece","--surface-elevated":"#fefcf8",
+      "--border":"rgba(100,80,50,0.10)","--border-bright":"rgba(100,80,50,0.24)",
+      "--text":"#3a3020","--text-dim":"#8a7a62",
+      "--accent":"#a0762a","--accent-dim":"rgba(160,118,42,0.14)","--accent-link":"#a0762a",
+      "--green":"#5a8a40","--green-dim":"rgba(90,138,64,0.14)",
+      "--red":"#b84040","--red-dim":"rgba(184,64,64,0.14)",
+      "--orange":"#c0841a","--orange-dim":"rgba(192,132,26,0.14)",
+      "--domain-1":"#a0762a","--domain-1-dim":"rgba(160,118,42,0.14)",
+      "--domain-2":"#7a6a4a","--domain-2-dim":"rgba(122,106,74,0.14)",
+      "--domain-3":"#6a8a7a","--domain-3-dim":"rgba(106,138,122,0.14)",
+      "--domain-4":"#9a6a50","--domain-4-dim":"rgba(154,106,80,0.14)",
+      "--domain-5":"#6a6a8a","--domain-5-dim":"rgba(106,106,138,0.14)"
+    },
+    dark: {
+      "--bg":"#1a1610","--surface":"#26201a","--surface2":"#322a22","--surface-elevated":"#3e3428",
+      "--border":"rgba(200,180,140,0.10)","--border-bright":"rgba(200,180,140,0.22)",
+      "--text":"#e4d8c4","--text-dim":"#9a8a72",
+      "--accent":"#d4a040","--accent-dim":"rgba(212,160,64,0.18)","--accent-link":"#d4a040",
+      "--green":"#7ac050","--green-dim":"rgba(122,192,80,0.18)",
+      "--red":"#e06060","--red-dim":"rgba(224,96,96,0.18)",
+      "--orange":"#e0a030","--orange-dim":"rgba(224,160,48,0.18)",
+      "--domain-1":"#d4a040","--domain-1-dim":"rgba(212,160,64,0.18)",
+      "--domain-2":"#b0a070","--domain-2-dim":"rgba(176,160,112,0.18)",
+      "--domain-3":"#80c0a8","--domain-3-dim":"rgba(128,192,168,0.18)",
+      "--domain-4":"#d09070","--domain-4-dim":"rgba(208,144,112,0.18)",
+      "--domain-5":"#9a9ac4","--domain-5-dim":"rgba(154,154,196,0.18)"
+    }
+  }
+};
+</script>
+
+<!-- ============ MARKED.JS (Markdown parser) ============ -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<!-- ============ RENDER ENGINE ============ -->
+<script>
+(function() {
+  'use strict';
+
+  // ── Helpers ──
+  function esc(s) { return s == null ? '' : String(s); }
+
+  function md(s) {
+    if (!s) return '';
+    if (typeof marked !== 'undefined' && marked.parse) return marked.parse(s);
+    // Fallback: basic inline formatting if marked.js fails to load
+    return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/`(.+?)`/g, '<code>$1</code>')
+            .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>')
+            .replace(/\n/g, '<br>');
+  }
+
+  function colorVar(color) {
+    if (!color) return 'var(--accent)';
+    if (color.startsWith('#') || color.startsWith('rgb') || color.startsWith('var(')) return color;
+    if (/^domain-[1-5]$/.test(color)) return 'var(--' + color + ')';
+    return 'var(--' + color + ', var(--accent))';
+  }
+
+  function colorDimVar(color) {
+    if (!color) return 'var(--accent-dim)';
+    if (color.startsWith('#') || color.startsWith('rgb') || color.startsWith('var(')) return color;
+    if (/^domain-[1-5]$/.test(color)) return 'var(--' + color + '-dim)';
+    return 'var(--' + color + '-dim, var(--accent-dim))';
+  }
+
+  function cardClass(domain) {
+    if (!domain) return '';
+    if (/^domain-[1-5]$/.test(domain)) return ' ve-card--' + domain;
+    return ' ve-card--' + domain;
+  }
+
+  let _animIdx = 0;
+  function animAttr() { return ' class="ve-animate" style="--i:' + (_animIdx++) + '"'; }
+  function animClass() { return 've-animate'; }
+
+  // ── Palette Application ──
+  function applyPalette(name) {
+    var p = PALETTES[name];
+    if (!p) return;
+    // Load fonts
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = p.fonts;
+    document.head.appendChild(link);
+    // Apply CSS variables
+    var isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var vars = isDark ? p.dark : p.light;
+    var root = document.documentElement;
+    for (var key in vars) root.style.setProperty(key, vars[key]);
+  }
+
+  // ── Section Renderers ──
+  function renderBadges(badges) {
+    if (!badges || !badges.length) return '';
+    return '<div style="margin-top:14px">' + badges.map(function(b) {
+      var cls = b.color ? ' ve-badge--' + b.color : ' ve-badge--accent';
+      return '<span class="ve-badge' + cls + '" style="margin-right:6px">' + esc(b.text) + '</span>';
+    }).join('') + '</div>';
+  }
+
+  function renderKpis(kpis) {
+    if (!kpis || !kpis.length) return '';
+    return '<div class="ve-kpi-row">' + kpis.map(function(k) {
+      return '<div class="ve-kpi"><div class="ve-kpi__value" style="color:' + colorVar(k.color) + '">' + esc(k.value) + '</div><div class="ve-kpi__label">' + esc(k.label) + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  function renderLegend(legend) {
+    if (!legend || !legend.length) return '';
+    return '<div class="ve-legend">' + legend.map(function(l) {
+      return '<div class="ve-legend-item"><div class="ve-legend-swatch" style="background:' + colorVar(l.color) + '"></div>' + esc(l.label) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function renderFileLinks(links) {
+    if (!links || !links.length) return '';
+    return '<div style="margin-top:10px">' + links.map(function(f, i) {
+      var href, label;
+      if (typeof f === 'string') {
+        href = 'vscode://file/' + f.replace(/\\/g, '/');
+        label = f.replace(/.*[/\\]/, '');
+      } else {
+        href = f.href || (f.path ? 'vscode://file/' + f.path.replace(/\\/g, '/') : '');
+        label = f.label || f.name || (f.path || f.href || '').replace(/.*[/\\]/, '');
+      }
+      return (i > 0 ? ' ' : '') + '<a class="ve-file-link" href="' + esc(href) + '">' + esc(label) + '</a>';
+    }).join('') + '</div>';
+  }
+
+  function renderInnerGrid(items) {
+    if (!items || !items.length) return '';
+    return '<div class="ve-inner-grid">' + items.map(function(item) {
+      return '<div class="ve-inner-card"><div class="title">' + md(item.title) + '</div><div class="desc">' + md(item.desc || item.description || '') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  // Section: hero
+  function renderHero(sec) {
+    var h = '<div class="ve-card ve-card--hero ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    if (sec.label) h += '<div class="ve-card__label" style="color:' + colorVar(sec.color) + '"><span class="dot" style="background:' + colorVar(sec.color) + '"></span> ' + esc(sec.label) + '</div>';
+    if (sec.content) h += '<div class="md-content">' + md(sec.content) + '</div>';
+    h += renderBadges(sec.badges);
+    h += renderKpis(sec.kpis);
+    h += renderLegend(sec.legend);
+    h += renderFileLinks(sec.fileLinks);
+    h += '</div>';
+    return h;
+  }
+
+  // Section: markdown
+  function renderMarkdown(sec) {
+    var cls = sec.variant === 'recessed' ? ' ve-card--recessed' : (sec.variant === 'hero' ? ' ve-card--hero' : '');
+    cls += cardClass(sec.domain);
+    var h = '<div class="ve-card' + cls + ' ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    if (sec.label) h += '<div class="ve-card__label" style="color:' + colorVar(sec.color || sec.domain) + '"><span class="dot" style="background:' + colorVar(sec.color || sec.domain) + '"></span> ' + esc(sec.label) + '</div>';
+    h += '<div class="md-content">' + md(sec.content) + '</div>';
+    h += renderFileLinks(sec.fileLinks);
+    h += '</div>';
+    return h;
+  }
+
+  // Section: callout
+  function renderCallout(sec) {
+    return '<div class="ve-callout ' + animClass() + '" style="--i:' + (_animIdx++) + '">' + md(sec.content) + '</div>';
+  }
+
+  // Section: kpi-row
+  function renderKpiRow(sec) {
+    return '<div class="' + animClass() + '" style="--i:' + (_animIdx++) + '">' + renderKpis(sec.kpis) + '</div>';
+  }
+
+  // Section: grid
+  function renderGrid(sec) {
+    var h = '<div class="' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    h += renderInnerGrid(sec.items || sec.cards);
+    h += '</div>';
+    return h;
+  }
+
+  // Section: card
+  function renderCard(sec) {
+    var cls = cardClass(sec.domain);
+    var h = '<div class="ve-card' + cls + ' ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    if (sec.label) h += '<div class="ve-card__label" style="color:' + colorVar(sec.domain || sec.color) + '"><span class="dot" style="background:' + colorVar(sec.domain || sec.color) + '"></span> ' + esc(sec.label) + '</div>';
+    if (sec.content) h += '<div class="md-content" style="margin-bottom:12px">' + md(sec.content) + '</div>';
+    h += renderInnerGrid(sec.items);
+    h += renderFileLinks(sec.fileLinks);
+    h += '</div>';
+    return h;
+  }
+
+  // Section: table
+  function renderTable(sec) {
+    var h = '<div class="ve-table-wrap ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    h += '<table class="ve-table"><thead><tr>';
+    (sec.headers || []).forEach(function(hdr) { h += '<th>' + esc(hdr) + '</th>'; });
+    h += '</tr></thead><tbody>';
+    (sec.rows || []).forEach(function(row) {
+      h += '<tr>';
+      row.forEach(function(cell) { h += '<td>' + md(String(cell)) + '</td>'; });
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  // Section: pipeline
+  function renderPipeline(sec) {
+    var h = '<div class="ve-card ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    if (sec.label) h += '<div class="ve-card__label" style="color:' + colorVar(sec.color) + '"><span class="dot" style="background:' + colorVar(sec.color) + '"></span> ' + esc(sec.label) + '</div>';
+    if (sec.content) h += '<div class="md-content" style="margin-bottom:12px">' + md(sec.content) + '</div>';
+    h += '<div class="pipeline">';
+    (sec.steps || []).forEach(function(step, i) {
+      if (i > 0) h += '<div class="pipeline-arrow">→</div>';
+      h += '<div class="pipeline-step" style="border-top:3px solid ' + colorVar(step.color) + '">';
+      if (step.num) h += '<div class="step-num" style="color:' + colorVar(step.color) + '">' + esc(step.num) + '</div>';
+      h += '<div class="step-name">' + esc(step.name) + '</div>';
+      if (step.detail) h += '<div class="step-detail">' + esc(step.detail).replace(/\\n/g, '<br>') + '</div>';
+      h += '</div>';
+    });
+    h += '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  // Section: mermaid
+  function renderMermaid(sec) {
+    var h = '<div class="ve-card ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+    if (sec.label) h += '<div class="ve-card__label" style="color:' + colorVar(sec.color) + '"><span class="dot" style="background:' + colorVar(sec.color) + '"></span> ' + esc(sec.label) + '</div>';
+    h += renderLegend(sec.legend);
+    h += '<div class="mermaid-wrap" style="margin-top:8px">';
+    h += '<div class="zoom-controls">';
+    h += '<button onclick="zoomIn(this)" title="Zoom in">+</button>';
+    h += '<button onclick="zoomOut(this)" title="Zoom out">&minus;</button>';
+    h += '<button onclick="zoomReset(this)" title="Reset">&#8634;</button>';
+    h += '<button onclick="focusDiagram(this)" title="Focus mode">&#x26F6;</button>';
+    h += '</div>';
+    h += '<div class="mermaid-inner"><pre class="mermaid">' + esc(sec.code) + '</pre></div>';
+    h += '</div></div>';
+    return h;
+  }
+
+  // Section: file-inventory
+  function renderFileInventory(sec) {
+    var h = '';
+    (sec.groups || []).forEach(function(group) {
+      h += '<details class="ve-collapsible ' + animClass() + '" style="--i:' + (_animIdx++) + '">';
+      h += '<summary>' + esc(group.title) + '</summary>';
+      h += '<div class="ve-collapsible__body">';
+      if (group.files && group.files.length) {
+        // Check if files have extra columns (table mode)
+        if (typeof group.files[0] === 'object' && group.files[0].columns) {
+          h += '<div class="ve-table-wrap"><table class="ve-table"><thead><tr>';
+          (group.headers || ['File', 'Type', 'Description']).forEach(function(hdr) { h += '<th>' + esc(hdr) + '</th>'; });
+          h += '</tr></thead><tbody>';
+          group.files.forEach(function(f) {
+            h += '<tr>';
+            var link = f.href || (f.path ? 'vscode://file/' + f.path.replace(/\\/g, '/') : '');
+            f.columns.forEach(function(col, ci) {
+              if (ci === 0 && link) {
+                h += '<td><a class="ve-file-link" href="' + esc(link) + '">' + md(String(col)) + '</a></td>';
+              } else {
+                h += '<td>' + md(String(col)) + '</td>';
+              }
+            });
+            h += '</tr>';
+          });
+          h += '</tbody></table></div>';
+        } else {
+          h += '<ul class="ve-list">';
+          group.files.forEach(function(f) {
+            var href, label;
+            if (typeof f === 'string') {
+              href = 'vscode://file/' + f.replace(/\\/g, '/');
+              label = f.replace(/.*[/\\]/, '');
+            } else {
+              href = f.href || (f.path ? 'vscode://file/' + f.path.replace(/\\/g, '/') : '');
+              label = f.label || f.name || f.path || f.href || '';
+            }
+            if (href) {
+              h += '<li><a class="ve-file-link" href="' + esc(href) + '">' + esc(label) + '</a></li>';
+            } else {
+              h += '<li>' + esc(label) + '</li>';
+            }
+          });
+          h += '</ul>';
+        }
+      }
+      h += '</div></details>';
+    });
+    return h;
+  }
+
+  // Section: collapsible
+  function renderCollapsible(sec) {
+    var h = '<details class="ve-collapsible ' + animClass() + '" style="--i:' + (_animIdx++) + '"' + (sec.open ? ' open' : '') + '>';
+    h += '<summary>' + esc(sec.title || sec.label) + '</summary>';
+    h += '<div class="ve-collapsible__body"><div class="md-content">' + md(sec.content || '') + '</div></div>';
+    h += '</details>';
+    return h;
+  }
+
+  // Section dispatcher
+  var renderers = {
+    'hero': renderHero,
+    'markdown': renderMarkdown,
+    'callout': renderCallout,
+    'kpi-row': renderKpiRow,
+    'grid': renderGrid,
+    'card': renderCard,
+    'table': renderTable,
+    'pipeline': renderPipeline,
+    'mermaid': renderMermaid,
+    'file-inventory': renderFileInventory,
+    'collapsible': renderCollapsible
+  };
+
+  // ── Main Render ──
+  function renderPage(data) {
+    _animIdx = 0;
+
+    // Apply palette
+    if (data.palette && PALETTES[data.palette]) {
+      applyPalette(data.palette);
+    }
+
+    // Set page title
+    document.title = (data.title || 'Visual Explainer') + ' — Architecture Report';
+
+    // Build TOC
+    var tocEl = document.getElementById('toc');
+    var tocHtml = '<div class="toc-title">Contents</div>';
+    var sectionNum = 0;
+    (data.sections || []).forEach(function(sec) {
+      if (sec.heading && sec.id) {
+        sectionNum++;
+        tocHtml += '<a href="#' + sec.id + '">' + sectionNum + '. ' + esc(sec.heading) + '</a>';
+      }
+    });
+    tocEl.innerHTML = tocHtml;
+
+    // Build main content
+    var mainEl = document.getElementById('main');
+    var html = '';
+
+    // Title
+    html += '<h1 class="ve-animate" style="--i:' + (_animIdx++) + '">' + esc(data.title) + '</h1>';
+    html += '<p class="subtitle ve-animate" style="--i:' + (_animIdx++) + '">' + esc(data.subtitle) + '</p>';
+
+    // Sections
+    sectionNum = 0;
+    (data.sections || []).forEach(function(sec) {
+      // Section heading
+      if (sec.heading) {
+        sectionNum++;
+        var pad = sectionNum < 10 ? '0' : '';
+        html += '<div id="' + (sec.id || 's' + sectionNum) + '" class="sec-head ' + animClass() + '" style="--i:' + (_animIdx++) + '"><span class="num">' + pad + sectionNum + '</span> ' + esc(sec.heading) + '</div>';
+      }
+
+      // Render section content
+      var renderer = renderers[sec.type];
+      if (renderer) {
+        html += renderer(sec);
+      }
+    });
+
+    mainEl.innerHTML = html;
+  }
+
+  // ── Initialize ──
+  // Execute immediately — scripts are at end of body so DOM elements exist.
+  // Assign to window._veRendered so the mermaid module can await it.
+  var isSlideMode = /[?&]slides\b/.test(location.search);
+  renderPage(DATA);
+  if (isSlideMode) {
+    initSlideMode();
+  } else {
+    initScrollSpy();
+  }
+  initMermaidZoom();
+  window._veRendered = true;
+
+  // ── Slide Mode ──
+  function initSlideMode() {
+    document.body.classList.add('slide-mode');
+    var mainEl = document.getElementById('main');
+    var children = Array.from(mainEl.children);
+
+    // Group children into slides: each .sec-head starts a new slide.
+    // The h1 + subtitle at the top become the title slide.
+    var slides = [];
+    var current = null;
+
+    children.forEach(function(el) {
+      if (el.tagName === 'H1') {
+        // Start title slide
+        current = { type: 'title', els: [el] };
+        slides.push(current);
+      } else if (el.classList.contains('subtitle') && current && current.type === 'title') {
+        current.els.push(el);
+      } else if (el.classList.contains('sec-head')) {
+        // Start a new content slide
+        current = { type: 'section', els: [el] };
+        slides.push(current);
+      } else if (current) {
+        current.els.push(el);
+      }
+    });
+
+    // Rebuild DOM as slide deck
+    var deck = document.createElement('div');
+    deck.className = 'slide-deck';
+
+    slides.forEach(function(s, i) {
+      var slide = document.createElement('div');
+      slide.className = 'slide' + (s.type === 'title' ? ' slide--title' : '');
+      slide.dataset.index = i;
+      var inner = document.createElement('div');
+      inner.className = 'slide-inner';
+      s.els.forEach(function(el) {
+        // Remove animation delays in slide mode — show content immediately
+        el.style.animationDelay = '0s';
+        inner.appendChild(el);
+      });
+      slide.appendChild(inner);
+      deck.appendChild(slide);
+    });
+
+    mainEl.innerHTML = '';
+    mainEl.appendChild(deck);
+
+    // Progress bar
+    var prog = document.createElement('div');
+    prog.className = 'slide-progress';
+    document.body.appendChild(prog);
+
+    // Counter
+    var counter = document.createElement('div');
+    counter.className = 'slide-counter';
+    document.body.appendChild(counter);
+
+    // Nav hint
+    var hint = document.createElement('div');
+    hint.className = 'slide-nav-hint';
+    hint.textContent = '← → arrows · space · click';
+    document.body.appendChild(hint);
+
+    // Navigation state
+    var total = slides.length;
+    var currentIdx = 0;
+
+    function goTo(idx) {
+      if (idx < 0 || idx >= total) return;
+      var allSlides = deck.querySelectorAll('.slide');
+      allSlides.forEach(function(sl, i) {
+        sl.classList.remove('active', 'prev');
+        if (i === idx) sl.classList.add('active');
+        else if (i < idx) sl.classList.add('prev');
+      });
+      currentIdx = idx;
+      prog.style.width = ((idx + 1) / total * 100) + '%';
+      counter.textContent = (idx + 1) + ' / ' + total;
+      // Fade out hint after first navigation
+      if (idx > 0) hint.style.opacity = '0';
+    }
+
+    goTo(0);
+
+    // Keyboard
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+        e.preventDefault(); goTo(currentIdx + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+        e.preventDefault(); goTo(currentIdx - 1);
+      } else if (e.key === 'Home') {
+        e.preventDefault(); goTo(0);
+      } else if (e.key === 'End') {
+        e.preventDefault(); goTo(total - 1);
+      } else if (e.key === 'Escape') {
+        // Exit slide mode
+        location.search = '';
+      }
+    });
+
+    // Click to advance (click left 30% to go back)
+    deck.addEventListener('click', function(e) {
+      if (e.target.closest('a, button, .zoom-controls, .mermaid-wrap')) return;
+      var x = e.clientX / window.innerWidth;
+      if (x < 0.3) goTo(currentIdx - 1);
+      else goTo(currentIdx + 1);
+    });
+
+    // Touch swipe
+    var touchStartX = 0;
+    deck.addEventListener('touchstart', function(e) { touchStartX = e.touches[0].clientX; }, { passive: true });
+    deck.addEventListener('touchend', function(e) {
+      var dx = e.changedTouches[0].clientX - touchStartX;
+      if (Math.abs(dx) > 50) {
+        if (dx < 0) goTo(currentIdx + 1);
+        else goTo(currentIdx - 1);
+      }
+    }, { passive: true });
+  }
+
+  // ── Scroll Spy ──
+  function initScrollSpy() {
+    var toc = document.getElementById('toc');
+    var links = toc.querySelectorAll('a');
+    var sections = [];
+    links.forEach(function(link) {
+      var id = link.getAttribute('href');
+      if (!id) return;
+      id = id.slice(1);
+      var el = document.getElementById(id);
+      if (el) sections.push({ id: id, el: el, link: link });
+    });
+    if (!sections.length) return;
+    var observer = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting) {
+          links.forEach(function(l) { l.classList.remove('active'); });
+          var match = sections.find(function(s) { return s.el === entry.target; });
+          if (match) {
+            match.link.classList.add('active');
+            if (window.innerWidth <= 1000) {
+              match.link.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
+          }
+        }
+      });
+    }, { rootMargin: '-10% 0px -80% 0px' });
+    sections.forEach(function(s) { observer.observe(s.el); });
+    links.forEach(function(link) {
+      link.addEventListener('click', function(e) {
+        e.preventDefault();
+        var id = link.getAttribute('href').slice(1);
+        var el = document.getElementById(id);
+        if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + id); }
+      });
+    });
+  }
+
+  // ── Mermaid Zoom ──
+  function initMermaidZoom() {
+    document.querySelectorAll('.mermaid-wrap').forEach(function(w) {
+      w.addEventListener('wheel', function(e) {
+        if (!e.ctrlKey && !e.metaKey) return;
+        e.preventDefault();
+        var t = w.querySelector('.mermaid-inner');
+        var c = parseFloat(t.dataset.zoom || '1');
+        var f = e.deltaY < 0 ? 1.1 : 0.9;
+        var n = Math.min(Math.max(c * f, 0.3), 5);
+        t.dataset.zoom = n;
+        t.style.transform = 'scale(' + n + ')';
+      }, { passive: false });
+    });
+  }
+
+  // Global zoom functions
+  window.zoomIn = function(b) {
+    var w = b.closest('.mermaid-wrap');
+    var t = w.querySelector('.mermaid-inner');
+    var c = parseFloat(t.dataset.zoom || '1');
+    var n = Math.min(c * 1.2, 5);
+    t.dataset.zoom = n;
+    t.style.transform = 'scale(' + n + ')';
+  };
+  window.zoomOut = function(b) {
+    var w = b.closest('.mermaid-wrap');
+    var t = w.querySelector('.mermaid-inner');
+    var c = parseFloat(t.dataset.zoom || '1');
+    var n = Math.max(c * 0.8, 0.3);
+    t.dataset.zoom = n;
+    t.style.transform = 'scale(' + n + ')';
+  };
+  window.zoomReset = function(b) {
+    var w = b.closest('.mermaid-wrap');
+    var t = w.querySelector('.mermaid-inner');
+    t.dataset.zoom = '1';
+    t.style.transform = 'scale(1)';
+  };
+
+  // ── Focus Overlay ──
+  var _focus = { scale: 1, x: 0, y: 0, naturalW: 800, naturalH: 600 };
+  var _focusDrag = { active: false, sx: 0, sy: 0 };
+
+  function _focusApply() {
+    var svg = document.getElementById('focus-canvas').querySelector('svg');
+    if (!svg) return;
+    svg.style.transform = 'translate(' + _focus.x + 'px,' + _focus.y + 'px) scale(' + _focus.scale + ')';
+    document.getElementById('focus-zoom-label').textContent = Math.round(_focus.scale * 100) + '%';
+  }
+
+  window.focusFit = function() {
+    var canvas = document.getElementById('focus-canvas');
+    var cw = canvas.clientWidth, ch = canvas.clientHeight;
+    var nw = _focus.naturalW, nh = _focus.naturalH;
+    var pad = 16;
+    var s = Math.min((cw - pad) / nw, (ch - pad) / nh);
+    if (s <= 0 || !isFinite(s)) s = 1;
+    _focus.scale = s;
+    _focus.x = (cw - nw * s) / 2;
+    _focus.y = (ch - nh * s) / 2;
+    _focusApply();
+  };
+
+  window.focusZoomBy = function(f) {
+    var canvas = document.getElementById('focus-canvas');
+    var cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
+    var ns = Math.min(Math.max(_focus.scale * f, 0.05), 50);
+    var r = ns / _focus.scale;
+    _focus.x = cx - r * (cx - _focus.x);
+    _focus.y = cy - r * (cy - _focus.y);
+    _focus.scale = ns;
+    _focusApply();
+  };
+
+  window.focusDiagram = function(btn) {
+    var wrap = btn.closest('.mermaid-wrap');
+    var origSvg = wrap ? (wrap.querySelector('.mermaid svg') || wrap.querySelector('.mermaid-inner svg')) : null;
+    if (!origSvg) return;
+
+    // Use getBBox() for tight content bounds (excludes empty SVG canvas space)
+    var bx = 0, by = 0, nw = 0, nh = 0;
+    try {
+      var bb = origSvg.getBBox();
+      if (bb.width > 0) { bx = bb.x; by = bb.y; nw = bb.width; nh = bb.height; }
+    } catch (e) {}
+    // Fallback to viewBox then attributes
+    if (!nw) {
+      var vb = origSvg.viewBox && origSvg.viewBox.baseVal;
+      if (vb && vb.width > 0) { bx = vb.x; by = vb.y; nw = vb.width; nh = vb.height; }
+    }
+    if (!nw) {
+      nw = parseFloat(origSvg.getAttribute('width')) || origSvg.clientWidth || 800;
+      nh = parseFloat(origSvg.getAttribute('height')) || origSvg.clientHeight || 600;
+    }
+
+    var canvas = document.getElementById('focus-canvas');
+    canvas.innerHTML = '';
+    canvas.classList.add('no-transition');
+
+    var clone = origSvg.cloneNode(true);
+    clone.removeAttribute('style');
+    // Crop viewBox to tight content bounds so fit-to-screen maximises the diagram
+    clone.setAttribute('viewBox', bx + ' ' + by + ' ' + nw + ' ' + nh);
+    clone.setAttribute('width', nw);
+    clone.setAttribute('height', nh);
+
+    canvas.appendChild(clone);
+    _focus.naturalW = nw;
+    _focus.naturalH = nh;
+
+    document.getElementById('focus-overlay').classList.add('active');
+    document.body.style.overflow = 'hidden';
+
+    // Initial fit without transition, then enable transitions for user interactions
+    requestAnimationFrame(function() {
+      focusFit();
+      requestAnimationFrame(function() { canvas.classList.remove('no-transition'); });
+    });
+  };
+
+  window.closeFocus = function() {
+    var overlay = document.getElementById('focus-overlay');
+    if (overlay) overlay.classList.remove('active');
+    var canvas = document.getElementById('focus-canvas');
+    if (canvas) canvas.innerHTML = '';
+    document.body.style.overflow = '';
+    _focus = { scale: 1, x: 0, y: 0, naturalW: 800, naturalH: 600 };
+  };
+
+  // Focus pan + wheel
+  (function() {
+    var canvas = document.getElementById('focus-canvas');
+    if (!canvas) return;
+    canvas.addEventListener('mousedown', function(e) {
+      if (e.button !== 0) return;
+      canvas.classList.add('no-transition');
+      _focusDrag = { active: true, sx: e.clientX - _focus.x, sy: e.clientY - _focus.y };
+      canvas.classList.add('is-dragging');
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', function(e) {
+      if (!_focusDrag.active) return;
+      _focus.x = e.clientX - _focusDrag.sx;
+      _focus.y = e.clientY - _focusDrag.sy;
+      _focusApply();
+    });
+    window.addEventListener('mouseup', function() {
+      _focusDrag.active = false;
+      var c = document.getElementById('focus-canvas');
+      if (c) { c.classList.remove('is-dragging'); c.classList.remove('no-transition'); }
+    });
+    canvas.addEventListener('wheel', function(e) {
+      e.preventDefault();
+      canvas.classList.add('no-transition');
+      var rect = canvas.getBoundingClientRect();
+      var mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      var f = e.deltaY < 0 ? 1.12 : 0.88;
+      var ns = Math.min(Math.max(_focus.scale * f, 0.05), 50);
+      var r = ns / _focus.scale;
+      _focus.x = mx - r * (mx - _focus.x);
+      _focus.y = my - r * (my - _focus.y);
+      _focus.scale = ns;
+      _focusApply();
+      clearTimeout(canvas._wheelTimer);
+      canvas._wheelTimer = setTimeout(function() { canvas.classList.remove('no-transition'); }, 150);
+    }, { passive: false });
+  })();
+
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeFocus(); });
+  var _foEl = document.getElementById('focus-overlay');
+  if (_foEl) _foEl.addEventListener('click', function(e) { if (e.target === this) closeFocus(); });
+
+})();
+</script>
+
+<!-- ============ MERMAID ============ -->
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const style = getComputedStyle(document.documentElement);
+  const getVar = (name) => style.getPropertyValue(name).trim();
+
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    look: 'classic',
+    themeVariables: {
+      primaryColor: isDark ? (getVar('--surface') || '#182038') : (getVar('--surface') || '#eaecf1'),
+      primaryBorderColor: isDark ? (getVar('--accent') || '#5b9cf5') : (getVar('--accent') || '#3b6fc2'),
+      primaryTextColor: isDark ? (getVar('--text') || '#e2e8f0') : (getVar('--text') || '#1e293b'),
+      secondaryColor: isDark ? (getVar('--surface2') || '#1e2844') : (getVar('--surface2') || '#e0e3ea'),
+      secondaryBorderColor: isDark ? (getVar('--domain-2') || '#a78bfa') : (getVar('--domain-2') || '#7c5cbf'),
+      secondaryTextColor: isDark ? (getVar('--text') || '#e2e8f0') : (getVar('--text') || '#1e293b'),
+      tertiaryColor: isDark ? '#12282a' : '#e6f5f4',
+      tertiaryBorderColor: isDark ? (getVar('--domain-3') || '#4ecdc4') : (getVar('--domain-3') || '#2e8a8a'),
+      tertiaryTextColor: isDark ? (getVar('--text') || '#e2e8f0') : (getVar('--text') || '#1e293b'),
+      lineColor: isDark ? (getVar('--text-dim') || '#7a8baa') : (getVar('--text-dim') || '#64748b'),
+      fontSize: '14px',
+      fontFamily: getVar('--font-body') || "'Sora', sans-serif",
+      noteBkgColor: isDark ? (getVar('--surface2') || '#1e2844') : (getVar('--surface') || '#eaecf1'),
+      noteTextColor: isDark ? (getVar('--text') || '#e2e8f0') : (getVar('--text') || '#1e293b'),
+      noteBorderColor: isDark ? (getVar('--accent') || '#5b9cf5') : (getVar('--accent') || '#3b6fc2'),
+    }
+  });
+
+  // Run mermaid after render engine has populated the DOM
+  if (!window._veRendered) {
+    await new Promise(r => { const i = setInterval(() => { if (window._veRendered) { clearInterval(i); r(); } }, 50); });
+  }
+  if (document.querySelector('.mermaid')) {
+    await mermaid.run({ querySelector: '.mermaid' });
+  }
+</script>
+
+</body>
+</html>

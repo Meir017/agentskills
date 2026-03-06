@@ -1,73 +1,57 @@
 #!/usr/bin/env node
 /**
- * validate-diagram.mjs — Validates HTML diagram files against the library-report
- * and service-report contracts, plus base checks that apply to all diagram types.
- * Usage: node .agents/skills/visual-explainer/scripts/validate-diagram.mjs [--type=library|service|diagram|auto] <files or glob>
+ * validate-diagram.mjs — Validates template-based HTML diagram files.
+ *
+ * Detects whether a file uses the JSON template approach (const DATA = {...})
+ * and validates the DATA payload: top-level schema, every section type, and
+ * common mistakes (CSS vars in mermaid, missing required fields, etc.).
+ *
+ * Usage:
+ *   node .agents/skills/visual-explainer/scripts/validate-diagram.mjs <files or glob>
+ *   node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/*.html
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { resolve, dirname, basename, join } from 'node:path';
+import { resolve, basename } from 'node:path';
 
-// ── Colors (ANSI) ──────────────────────────────────────────────
-const green = (s) => `\x1b[32m${s}\x1b[0m`;
-const red = (s) => `\x1b[31m${s}\x1b[0m`;
-const dim = (s) => `\x1b[2m${s}\x1b[0m`;
-const bold = (s) => `\x1b[1m${s}\x1b[0m`;
+// ── ANSI helpers ───────────────────────────────────────────────
+const green  = (s) => `\x1b[32m${s}\x1b[0m`;
+const red    = (s) => `\x1b[31m${s}\x1b[0m`;
+const yellow = (s) => `\x1b[33m${s}\x1b[0m`;
+const dim    = (s) => `\x1b[2m${s}\x1b[0m`;
+const bold   = (s) => `\x1b[1m${s}\x1b[0m`;
+const cyan   = (s) => `\x1b[36m${s}\x1b[0m`;
 
 // ── Constants ──────────────────────────────────────────────────
-const LIBRARY_SECTION_IDS = [
-  'overview', 'architecture', 'components',
-  'code-sample', 'design-principles', 'alternatives', 'file-inventory'
+const VALID_TYPES = [
+  'hero', 'markdown', 'callout', 'kpi-row', 'grid',
+  'card', 'table', 'pipeline', 'mermaid', 'file-inventory', 'collapsible'
 ];
 
-const SERVICE_SECTION_IDS = [
-  'overview', 'request-flow', 'endpoints', 'middleware',
-  'code-sample', 'configuration', 'file-inventory'
+const VALID_PALETTES = [
+  'cool-slate', 'warm-terracotta', 'forest', 'ocean', 'dusk', 'sand'
 ];
 
-const REQUIRED_CSS_VARS = [
-  '--font-body', '--font-mono',
-  '--bg', '--surface', '--surface-elevated',
-  '--border', '--border-bright',
-  '--text', '--text-dim',
-  '--accent', '--accent-dim',
-  '--green', '--green-dim',
-  '--red', '--red-dim',
-  '--orange', '--orange-dim'
+const VALID_COLORS = [
+  'accent', 'green', 'orange', 'red',
+  'domain-1', 'domain-2', 'domain-3', 'domain-4', 'domain-5'
 ];
 
-const BASE_CSS_VARS = [
-  '--font-body', '--font-mono',
-  '--bg', '--surface',
-  '--border', '--border-bright',
-  '--text', '--text-dim',
-  '--accent', '--accent-dim'
-];
-
-// ── Glob expansion (simple Windows-compatible) ─────────────────
+// ── Glob expansion (simple, Windows-compatible) ────────────────
 function expandArgs(args) {
   const files = [];
   for (const arg of args) {
     if (arg.includes('*') || arg.includes('?')) {
-      // Simple glob: split into dir + pattern
-      const sep = arg.lastIndexOf('\\') !== -1 ? '\\' : '/';
       const lastSep = Math.max(arg.lastIndexOf('\\'), arg.lastIndexOf('/'));
       const dir = lastSep >= 0 ? arg.substring(0, lastSep) : '.';
       const pattern = lastSep >= 0 ? arg.substring(lastSep + 1) : arg;
-      // Convert glob pattern to regex
-      const regexStr = '^' + pattern
-        .replace(/\./g, '\\.')
-        .replace(/\*/g, '.*')
-        .replace(/\?/g, '.') + '$';
+      const regexStr = '^' + pattern.replace(/\./g, '\\.').replace(/\*/g, '.*').replace(/\?/g, '.') + '$';
       const regex = new RegExp(regexStr, 'i');
       try {
-        const entries = readdirSync(resolve(dir));
-        for (const entry of entries) {
+        for (const entry of readdirSync(resolve(dir))) {
           if (regex.test(entry)) {
             const full = resolve(dir, entry);
-            try {
-              if (statSync(full).isFile()) files.push(full);
-            } catch { /* skip */ }
+            try { if (statSync(full).isFile()) files.push(full); } catch { /* skip */ }
           }
         }
       } catch (e) {
@@ -80,277 +64,451 @@ function expandArgs(args) {
   return files;
 }
 
-// ── Validators ─────────────────────────────────────────────────
+// ── Issue collector ────────────────────────────────────────────
+// Levels: 'error' (must fix) and 'warn' (should fix)
+function issue(list, level, path, msg) {
+  list.push({ level, path, msg });
+}
+function err(list, path, msg) { issue(list, 'error', path, msg); }
+function warn(list, path, msg) { issue(list, 'warn', path, msg); }
 
-function checkRequiredSections(html, sectionIds) {
-  const issues = [];
-  for (const id of sectionIds) {
-    // Match id="..." on any element
-    const pattern = new RegExp(`id=["']${id}["']`, 'i');
-    if (!pattern.test(html)) {
-      issues.push(`Missing required section id="${id}"`);
+// ── Helpers ────────────────────────────────────────────────────
+function isStr(v)  { return typeof v === 'string'; }
+function isArr(v)  { return Array.isArray(v); }
+function isObj(v)  { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function nonEmpty(v) { return isStr(v) && v.trim().length > 0; }
+
+function checkColor(issues, path, value) {
+  if (value == null) return; // optional
+  if (!isStr(value)) { err(issues, path, `Expected color string, got ${typeof value}`); return; }
+  if (!VALID_COLORS.includes(value)) {
+    warn(issues, path, `Unknown color "${value}". Valid: ${VALID_COLORS.join(', ')}`);
+  }
+}
+
+function checkBadges(issues, path, badges) {
+  if (badges == null) return;
+  if (!isArr(badges)) { err(issues, path, 'Expected array'); return; }
+  badges.forEach((b, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObj(b))         { err(issues, p, 'Each badge must be an object'); return; }
+    if (!nonEmpty(b.text)) { err(issues, `${p}.text`, 'Required string'); }
+    checkColor(issues, `${p}.color`, b.color);
+  });
+}
+
+function checkKpis(issues, path, kpis) {
+  if (kpis == null) return;
+  if (!isArr(kpis)) { err(issues, path, 'Expected array'); return; }
+  kpis.forEach((k, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObj(k))          { err(issues, p, 'Each KPI must be an object'); return; }
+    if (!nonEmpty(k.value)) { err(issues, `${p}.value`, 'Required string (the displayed number)'); }
+    if (!nonEmpty(k.label)) { err(issues, `${p}.label`, 'Required string (metric description)'); }
+    checkColor(issues, `${p}.color`, k.color);
+  });
+}
+
+function checkLegend(issues, path, legend) {
+  if (legend == null) return;
+  if (!isArr(legend)) { err(issues, path, 'Expected array'); return; }
+  legend.forEach((l, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObj(l))          { err(issues, p, 'Each legend entry must be an object'); return; }
+    if (!nonEmpty(l.label)) { err(issues, `${p}.label`, 'Required string'); }
+    checkColor(issues, `${p}.color`, l.color);
+  });
+}
+
+function checkFileLinks(issues, path, links) {
+  if (links == null) return;
+  if (!isArr(links)) { err(issues, path, 'Expected array'); return; }
+  links.forEach((l, i) => {
+    const p = `${path}[${i}]`;
+    if (isStr(l)) return; // plain string path is allowed
+    if (!isObj(l)) { err(issues, p, 'Each file link must be an object or string'); return; }
+    if (!nonEmpty(l.href) && !nonEmpty(l.path) && !nonEmpty(l.name)) {
+      err(issues, p, 'File link needs at least "href" or "path" or "name"');
     }
-  }
-  return issues;
+  });
 }
 
-function checkSidebarTOC(html, sectionIds) {
-  const issues = [];
-  // Check for <nav class="toc"> (class may contain other classes too)
-  const navMatch = html.match(/<nav[^>]*class=["'][^"']*\btoc\b[^"']*["'][^>]*>([\s\S]*?)<\/nav>/i);
-  if (!navMatch) {
-    issues.push('Missing <nav class="toc"> element for sidebar TOC');
-    return issues;
-  }
-  const navContent = navMatch[1];
-  // Check that TOC links reference the required section IDs
-  for (const id of sectionIds) {
-    const linkPattern = new RegExp(`href=["']#${id}["']`, 'i');
-    if (!linkPattern.test(navContent)) {
-      issues.push(`TOC missing link to #${id}`);
-    }
-  }
-  return issues;
+function checkItems(issues, path, items) {
+  if (items == null) return;
+  if (!isArr(items)) { err(issues, path, 'Expected array'); return; }
+  items.forEach((item, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObj(item))          { err(issues, p, 'Each item must be an object'); return; }
+    if (!nonEmpty(item.title)) { err(issues, `${p}.title`, 'Required string'); }
+  });
 }
 
-function checkCSSVariables(html) {
-  const issues = [];
-  // Extract :root block(s) from <style> — grab the first one (light theme)
-  // We look for :root { ... } but need to handle nested braces
-  const rootMatch = html.match(/:root\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/);
-  if (!rootMatch) {
-    issues.push('No :root CSS block found');
-    return issues;
+// ── Section validators ─────────────────────────────────────────
+// Each returns nothing — pushes to the issues array directly.
+
+function validateHero(issues, sec, path) {
+  if (!nonEmpty(sec.content) && !sec.kpis && !sec.badges) {
+    warn(issues, path, 'Hero section has no content, KPIs, or badges — it will look empty');
   }
-  const rootBlock = rootMatch[1];
-  for (const v of REQUIRED_CSS_VARS) {
-    // Check the variable is defined (not just referenced)
-    const varPattern = new RegExp(`${v.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\s*:`);
-    if (!varPattern.test(rootBlock)) {
-      issues.push(`Missing CSS variable: ${v}`);
-    }
-  }
-  return issues;
+  checkBadges(issues, `${path}.badges`, sec.badges);
+  checkKpis(issues, `${path}.kpis`, sec.kpis);
+  checkLegend(issues, `${path}.legend`, sec.legend);
+  checkFileLinks(issues, `${path}.fileLinks`, sec.fileLinks);
+  checkColor(issues, `${path}.color`, sec.color);
 }
 
-function checkDarkTheme(html) {
-  if (!/prefers-color-scheme:\s*dark/.test(html)) {
-    return ['Missing dark theme support (no prefers-color-scheme: dark media query)'];
+function validateMarkdown(issues, sec, path) {
+  if (!nonEmpty(sec.content)) {
+    err(issues, `${path}.content`, 'Required — markdown section needs content text');
   }
-  return [];
+  checkColor(issues, `${path}.color`, sec.color);
+  checkFileLinks(issues, `${path}.fileLinks`, sec.fileLinks);
 }
 
-function checkMonacoEditor(html) {
-  // Only required if #code-sample section exists
-  const hasCodeSample = /id=["']code-sample["']/i.test(html);
-  if (!hasCodeSample) return [];
-
-  const hasMonacoContainer = /monaco-editor/i.test(html);
-  const hasMonacoScript = /monaco/i.test(html);
-  if (!hasMonacoContainer && !hasMonacoScript) {
-    return ['#code-sample section exists but no Monaco Editor container or script reference found'];
+function validateCallout(issues, sec, path) {
+  if (!nonEmpty(sec.content)) {
+    err(issues, `${path}.content`, 'Required — callout needs content text');
   }
-  return [];
 }
 
-function checkVSCodeLinks(html) {
-  if (!/href=["']vscode:\/\/file\//i.test(html)) {
-    return ['No VS Code file links found (expected <a href="vscode://file/...">)'];
+function validateKpiRow(issues, sec, path) {
+  if (!isArr(sec.kpis) || sec.kpis.length === 0) {
+    err(issues, `${path}.kpis`, 'Required non-empty array of KPI objects');
+    return;
   }
-  return [];
+  checkKpis(issues, `${path}.kpis`, sec.kpis);
 }
 
-function checkMermaidZoom(html) {
-  // Only check if mermaid diagrams exist
-  const hasMermaid = /<pre[^>]*class=["'][^"']*\bmermaid\b/i.test(html);
-  if (!hasMermaid) return [];
-
-  // Look for zoom controls: buttons with zoom-related class, aria-label, or text
-  const hasZoomControls =
-    /zoom/i.test(html) && (
-      /class=["'][^"']*zoom/i.test(html) ||
-      /aria-label=["'][^"']*zoom/i.test(html) ||
-      /id=["'][^"']*zoom/i.test(html) ||
-      /data-[^=]*zoom/i.test(html) ||
-      /<button[^>]*>[^<]*[\+\-][^<]*<\/button>/i.test(html)
-    );
-
-  if (!hasZoomControls) {
-    return ['Mermaid diagrams found but no zoom controls detected'];
+function validateGrid(issues, sec, path) {
+  const items = sec.items || sec.cards;
+  if (!isArr(items) || items.length === 0) {
+    err(issues, `${path}.items`, 'Required non-empty array (or use "cards" alias). Each: { title, desc }');
+    return;
   }
-  return [];
+  checkItems(issues, `${path}.items`, items);
 }
 
-function checkNoNodeCSS(html) {
-  const issues = [];
-  // Extract all <style> blocks
-  const styleBlocks = [];
-  const styleRegex = /<style[^>]*>([\s\S]*?)<\/style>/gi;
-  let m;
-  while ((m = styleRegex.exec(html)) !== null) {
-    styleBlocks.push(m[1]);
+function validateCard(issues, sec, path) {
+  if (!nonEmpty(sec.label) && !nonEmpty(sec.content) && !sec.items) {
+    warn(issues, path, 'Card has no label, content, or items — it will look empty');
+  }
+  checkColor(issues, `${path}.domain`, sec.domain);
+  checkItems(issues, `${path}.items`, sec.items);
+  checkFileLinks(issues, `${path}.fileLinks`, sec.fileLinks);
+}
+
+function validateTable(issues, sec, path) {
+  if (!isArr(sec.headers) || sec.headers.length === 0) {
+    err(issues, `${path}.headers`, 'Required non-empty array of column header strings');
+  } else {
+    sec.headers.forEach((h, i) => {
+      if (!isStr(h)) err(issues, `${path}.headers[${i}]`, `Expected string, got ${typeof h}`);
+    });
+  }
+  if (!isArr(sec.rows)) {
+    err(issues, `${path}.rows`, 'Required array of row arrays');
+  } else {
+    const colCount = isArr(sec.headers) ? sec.headers.length : 0;
+    sec.rows.forEach((row, i) => {
+      const rp = `${path}.rows[${i}]`;
+      if (!isArr(row)) { err(issues, rp, 'Each row must be an array of cell values'); return; }
+      if (colCount > 0 && row.length !== colCount) {
+        warn(issues, rp, `Row has ${row.length} cells but headers has ${colCount} columns`);
+      }
+    });
+  }
+}
+
+function validatePipeline(issues, sec, path) {
+  if (!isArr(sec.steps) || sec.steps.length === 0) {
+    err(issues, `${path}.steps`, 'Required non-empty array of step objects');
+    return;
+  }
+  sec.steps.forEach((step, i) => {
+    const p = `${path}.steps[${i}]`;
+    if (!isObj(step))         { err(issues, p, 'Each step must be an object'); return; }
+    if (!nonEmpty(step.name)) { err(issues, `${p}.name`, 'Required string (step label)'); }
+    checkColor(issues, `${p}.color`, step.color);
+  });
+  checkColor(issues, `${path}.color`, sec.color);
+}
+
+function validateMermaid(issues, sec, path) {
+  if (!nonEmpty(sec.code)) {
+    err(issues, `${path}.code`, 'Required — mermaid section needs diagram code');
+    return;
   }
 
-  for (const block of styleBlocks) {
-    // Find CSS rules targeting .node that are NOT scoped under .mermaid
-    // Split into individual rules (roughly by looking at selectors before {)
-    const ruleRegex = /([^{}]+)\{[^}]*\}/g;
-    let rule;
-    while ((rule = ruleRegex.exec(block)) !== null) {
-      const selector = rule[1].trim();
-      // Check if selector contains .node as an exact class (not .node-list, .node-card, etc.)
-      if (/\.node(?![-\w])/.test(selector)) {
-        // Check if it's scoped under .mermaid
-        if (!/\.mermaid/.test(selector)) {
-          issues.push(`CSS rule targets .node without .mermaid scope: "${selector.substring(0, 80)}"`);
-          break; // One report is enough
+  // Check for CSS var() in classDef — fatal mermaid parse error
+  if (/var\s*\(/.test(sec.code)) {
+    err(issues, `${path}.code`,
+      'Contains CSS var() references which cause mermaid parse errors. ' +
+      'Use literal hex colors instead (e.g., fill:#dce6f5,stroke:#3b6fc2)');
+  }
+
+  // Check for basic mermaid syntax: must start with a diagram type keyword
+  const firstLine = sec.code.trim().split('\n')[0].trim();
+  const validStarts = [
+    'graph', 'flowchart', 'sequenceDiagram', 'classDiagram', 'stateDiagram',
+    'erDiagram', 'gantt', 'pie', 'gitGraph', 'mindmap', 'timeline',
+    'sankey', 'block', 'packet', 'architecture', 'xychart',
+    '---', '%%'  // front-matter or comment
+  ];
+  const startsOk = validStarts.some(k => firstLine.toLowerCase().startsWith(k.toLowerCase()));
+  if (!startsOk) {
+    warn(issues, `${path}.code`,
+      `First line "${firstLine.substring(0, 40)}" doesn't look like a mermaid diagram type. ` +
+      `Expected one of: ${validStarts.slice(0, 8).join(', ')}, ...`);
+  }
+
+  checkColor(issues, `${path}.color`, sec.color);
+  checkLegend(issues, `${path}.legend`, sec.legend);
+}
+
+function validateFileInventory(issues, sec, path) {
+  if (!isArr(sec.groups) || sec.groups.length === 0) {
+    err(issues, `${path}.groups`, 'Required non-empty array of file groups');
+    return;
+  }
+  sec.groups.forEach((group, i) => {
+    const gp = `${path}.groups[${i}]`;
+    if (!isObj(group))           { err(issues, gp, 'Each group must be an object'); return; }
+    if (!nonEmpty(group.title))  { err(issues, `${gp}.title`, 'Required string (collapsible header text)'); }
+    if (!isArr(group.files) || group.files.length === 0) {
+      err(issues, `${gp}.files`, 'Required non-empty array of file entries');
+    } else {
+      group.files.forEach((f, j) => {
+        const fp = `${gp}.files[${j}]`;
+        if (isStr(f)) return; // plain string path — renders as vscode link
+        if (!isObj(f)) { err(issues, fp, 'Each file must be an object or string'); return; }
+        // Must have path or href for vscode link
+        if (!nonEmpty(f.path) && !nonEmpty(f.href)) {
+          err(issues, fp, 'File entry needs "path" (absolute disk path) or "href" (vscode://file/...) for VS Code link');
         }
+        // Table mode: check columns
+        if (f.columns) {
+          if (!isArr(f.columns)) err(issues, `${fp}.columns`, 'Expected array of cell strings');
+        }
+      });
+      // If any file has columns, group should have headers
+      const hasColumns = group.files.some(f => isObj(f) && f.columns);
+      if (hasColumns && !isArr(group.headers)) {
+        warn(issues, `${gp}.headers`, 'Files use table mode (columns) but group has no headers array');
       }
     }
-  }
-  return issues;
+  });
 }
 
-function checkBaseCSS(html) {
-  const issues = [];
-  const rootMatch = html.match(/:root\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/);
-  if (!rootMatch) {
-    issues.push('No :root CSS block found');
-    return issues;
+function validateCollapsible(issues, sec, path) {
+  if (!nonEmpty(sec.title)) {
+    err(issues, `${path}.title`, 'Required string (collapsible header text)');
   }
-  const rootBlock = rootMatch[1];
-  for (const v of BASE_CSS_VARS) {
-    const varPattern = new RegExp(`${v.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\s*:`);
-    if (!varPattern.test(rootBlock)) {
-      issues.push(`Missing base CSS variable: ${v}`);
+  if (!nonEmpty(sec.content)) {
+    err(issues, `${path}.content`, 'Required string (collapsible body content)');
+  }
+  if (sec.open != null && typeof sec.open !== 'boolean') {
+    warn(issues, `${path}.open`, `Expected boolean, got ${typeof sec.open}`);
+  }
+}
+
+// ── Dispatch map ───────────────────────────────────────────────
+const sectionValidators = {
+  'hero':           validateHero,
+  'markdown':       validateMarkdown,
+  'callout':        validateCallout,
+  'kpi-row':        validateKpiRow,
+  'grid':           validateGrid,
+  'card':           validateCard,
+  'table':          validateTable,
+  'pipeline':       validatePipeline,
+  'mermaid':        validateMermaid,
+  'file-inventory': validateFileInventory,
+  'collapsible':    validateCollapsible,
+};
+
+// ── Top-level DATA validator ───────────────────────────────────
+function validateData(data) {
+  const issues = [];
+  const p = 'DATA';
+
+  // Top-level fields
+  if (!nonEmpty(data.title))    err(issues, `${p}.title`, 'Required string (page heading)');
+  if (!nonEmpty(data.subtitle)) warn(issues, `${p}.subtitle`, 'Missing subtitle — recommended for context');
+
+  if (data.palette != null) {
+    if (!isStr(data.palette)) {
+      err(issues, `${p}.palette`, `Expected string, got ${typeof data.palette}`);
+    } else if (!VALID_PALETTES.includes(data.palette)) {
+      err(issues, `${p}.palette`,
+        `Unknown palette "${data.palette}". Valid: ${VALID_PALETTES.join(', ')}`);
     }
   }
-  return issues;
-}
 
-function checkVeAnimateClass(html) {
-  const issues = [];
-  // Extract all <style> blocks
-  const styleBlocks = [];
-  const styleRegex = /<style[^>]*>([\s\S]*?)<\/style>/gi;
-  let m;
-  while ((m = styleRegex.exec(html)) !== null) {
-    styleBlocks.push(m[1]);
+  // Sections array
+  if (!isArr(data.sections)) {
+    err(issues, `${p}.sections`, 'Required array of section objects');
+    return issues;
   }
-  const allStyles = styleBlocks.join('\n');
-
-  if (!/\.ve-animate\s*\{|\.ve-animate\{/.test(allStyles)) {
-    issues.push('Missing .ve-animate CSS class definition');
+  if (data.sections.length === 0) {
+    warn(issues, `${p}.sections`, 'Empty sections array — page will be blank');
+    return issues;
   }
 
-  // Warn about old class names used as animation selectors
-  if (/\.animate\s*[\{,]/.test(allStyles) && !/\.ve-animate/.test(allStyles.split(/\.animate\s*[\{,]/)[0] || '')) {
-    // Check for bare .animate that is not .ve-animate
-    const bareAnimatePattern = /(?<!\w)\.animate\s*[\{,]/g;
-    let match;
-    while ((match = bareAnimatePattern.exec(allStyles)) !== null) {
-      const before = allStyles.substring(Math.max(0, match.index - 3), match.index);
-      if (!/ve-/.test(before)) {
-        issues.push('Found old .animate class — should be .ve-animate');
-        break;
+  // Validate each section
+  const seenIds = new Set();
+  data.sections.forEach((sec, i) => {
+    const sp = `sections[${i}]`;
+    if (!isObj(sec)) {
+      err(issues, sp, 'Each section must be an object');
+      return;
+    }
+
+    // type is required
+    if (!nonEmpty(sec.type)) {
+      err(issues, `${sp}.type`, 'Required — must be one of: ' + VALID_TYPES.join(', '));
+      return;
+    }
+    if (!VALID_TYPES.includes(sec.type)) {
+      err(issues, `${sp}.type`,
+        `Unknown section type "${sec.type}". Valid: ${VALID_TYPES.join(', ')}`);
+      return;
+    }
+
+    // id uniqueness
+    if (sec.id != null) {
+      if (!isStr(sec.id)) {
+        warn(issues, `${sp}.id`, `Expected string, got ${typeof sec.id}`);
+      } else if (seenIds.has(sec.id)) {
+        err(issues, `${sp}.id`, `Duplicate section id "${sec.id}" — IDs must be unique`);
+      } else {
+        seenIds.add(sec.id);
       }
     }
+
+    // Dispatch to type-specific validator
+    const validator = sectionValidators[sec.type];
+    if (validator) validator(issues, sec, sp);
+  });
+
+  // TOC validation: if data.toc exists, check references
+  if (isArr(data.toc)) {
+    data.toc.forEach((entry, i) => {
+      const tp = `toc[${i}]`;
+      if (!isObj(entry)) { err(issues, tp, 'Each TOC entry must be an object'); return; }
+      if (!nonEmpty(entry.id))    err(issues, `${tp}.id`, 'Required string (anchor ID)');
+      if (!nonEmpty(entry.label)) err(issues, `${tp}.label`, 'Required string (display text)');
+      if (nonEmpty(entry.id) && !seenIds.has(entry.id)) {
+        warn(issues, `${tp}.id`, `TOC references id "${entry.id}" but no section has that id`);
+      }
+    });
   }
 
-  if (/\.ve-section\s*[\{,]/.test(allStyles)) {
-    issues.push('Found old .ve-section class used as animation selector');
+  // Cross-section checks
+  const heroCount = data.sections.filter(s => s.type === 'hero').length;
+  if (heroCount === 0) {
+    warn(issues, p, 'No hero section found — recommended as the first section for overview/KPIs');
+  }
+  if (heroCount > 1) {
+    warn(issues, p, `${heroCount} hero sections found — typically only one hero is needed`);
   }
 
   return issues;
 }
 
-function checkFocusOverlay(html) {
-  const hasMermaid = /<pre[^>]*class=["'][^"']*\bmermaid\b/i.test(html);
-  if (!hasMermaid) return [];
-
+// ── Template integrity checks ──────────────────────────────────
+function validateTemplate(html) {
   const issues = [];
+  const p = 'template';
 
-  if (!/id=["']focus-overlay["']/i.test(html) && !/class=["'][^"']*\bfocus-overlay\b/i.test(html)) {
-    issues.push('Mermaid diagrams found but no focus overlay element detected (expected id="focus-overlay" or class="focus-overlay")');
-    return issues;
-  }
-  if (!/id=["']focus-canvas["']/i.test(html)) {
-    issues.push('Focus overlay found but missing focus-canvas element (expected id="focus-canvas" for fullscreen zoom/pan)');
-  }
-  if (!/focus-toolbar/i.test(html)) {
-    issues.push('Focus overlay found but missing .focus-toolbar with zoom controls (+/−/fit/close)');
+  // Must have the render engine
+  if (!/function\s+renderPage\s*\(/.test(html)) {
+    err(issues, p, 'Missing renderPage() function — template may be corrupted or incomplete');
   }
 
-  // Check for known bad CSS patterns that cause layout bugs
-  if (/\.focus-canvas\s*\{[^}]*width:\s*100%/i.test(html)) {
-    issues.push('focus-canvas uses width:100% — must use "position:absolute; inset:0; bottom:48px" to leave room for toolbar');
+  // Must have palette support
+  if (!/PALETTES/.test(html)) {
+    err(issues, p, 'Missing PALETTES object — template won\'t support named palettes');
   }
-  if (/\.focus-toolbar\s*\{[^}]*[^-]top:\s*\d+px/i.test(html)) {
-    issues.push('focus-toolbar uses top positioning — must use "bottom:0; left:0; right:0" for centered bottom bar');
+
+  // Must have dark theme
+  if (!/prefers-color-scheme:\s*dark/.test(html)) {
+    err(issues, p, 'Missing dark theme (prefers-color-scheme: dark media query)');
   }
-  // Check that both .active and .is-active selectors exist
-  if (!/\.focus-overlay\.active\b/.test(html) && !/\.focus-overlay\.is-active\b/.test(html)) {
-    issues.push('focus-overlay missing .active/.is-active display:block selectors');
+
+  // Must have marked.js for markdown rendering
+  if (!/marked/i.test(html)) {
+    warn(issues, p, 'No reference to marked.js — Markdown content won\'t render correctly');
   }
-  // Check for _openFocusSvg helper (prevents inline clone logic that diverges)
-  if (/_openFocusSvg/.test(html) === false && /focusDiagram/.test(html)) {
-    issues.push('focusDiagram exists but _openFocusSvg helper is missing — use shared helper to prevent divergence');
+
+  // Mermaid support
+  if (!/mermaid/i.test(html)) {
+    warn(issues, p, 'No reference to mermaid — mermaid diagram sections won\'t render');
+  }
+
+  // Zoom controls
+  if (!/zoom-controls|zoomIn|zoomOut/.test(html)) {
+    warn(issues, p, 'No zoom control functions found — mermaid diagrams won\'t have zoom');
+  }
+
+  // Focus overlay
+  if (!/focus-overlay/.test(html)) {
+    warn(issues, p, 'No focus overlay element — mermaid focus mode won\'t work');
   }
 
   return issues;
 }
 
-function checkMermaidInner(html) {
-  const hasMermaid = /<pre[^>]*class=["'][^"']*\bmermaid\b/i.test(html);
-  if (!hasMermaid) return [];
+// ── Extract DATA JSON from HTML ────────────────────────────────
+function extractData(html) {
+  // Match: const DATA = {...};
+  // The JSON can span multiple lines. We find the start and then brace-match.
+  const marker = 'const DATA =';
+  const idx = html.indexOf(marker);
+  if (idx === -1) return null;
 
-  if (!/mermaid-inner/i.test(html)) {
-    return ['Mermaid diagrams found but no .mermaid-inner wrapper detected'];
+  const afterMarker = html.substring(idx + marker.length).trimStart();
+  if (afterMarker[0] !== '{') return null;
+
+  // Brace-matching to extract the full JSON object
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  let end = -1;
+  for (let i = 0; i < afterMarker.length; i++) {
+    const ch = afterMarker[i];
+    if (escape) { escape = false; continue; }
+    if (ch === '\\' && inString) { escape = true; continue; }
+    if (ch === '"' && !escape) { inString = !inString; continue; }
+    if (inString) continue;
+    if (ch === '{') depth++;
+    if (ch === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
   }
-  return [];
+
+  if (end === -1) return null;
+  return afterMarker.substring(0, end);
 }
 
-function checkEndpointsTable(html) {
-  const match = html.match(/id=["']endpoints["']/i);
-  if (!match) return [];
-  const afterSection = html.substring(match.index, match.index + 500);
-  if (!/<table/i.test(afterSection)) {
-    return ['#endpoints section exists but no <table> element found nearby'];
-  }
-  return [];
-}
-
-function checkMiddlewarePipeline(html) {
-  const match = html.match(/id=["']middleware["']/i);
-  if (!match) return [];
-  const afterSection = html.substring(match.index, match.index + 1500);
-  if (!/pipeline/i.test(afterSection)) {
-    return ['#middleware section exists but no pipeline-related content found nearby'];
-  }
-  return [];
+// ── Format output ──────────────────────────────────────────────
+function formatIssue(iss) {
+  const icon = iss.level === 'error' ? red('✗') : yellow('⚠');
+  const tag = iss.level === 'error' ? red('ERROR') : yellow('WARN');
+  const loc = cyan(iss.path);
+  return `  ${icon} ${tag}  ${loc}  ${iss.msg}`;
 }
 
 // ── Main ───────────────────────────────────────────────────────
-
-const rawArgs = process.argv.slice(2);
-
-// Parse --type flag
-let typeFlag = 'auto';
-const fileArgs = [];
-for (const arg of rawArgs) {
-  const typeMatch = arg.match(/^--type=(library|service|report|diagram|table|auto)$/i);
-  if (typeMatch) {
-    typeFlag = typeMatch[1].toLowerCase();
-    // Backward compatibility: treat 'report' as 'library'
-    if (typeFlag === 'report') typeFlag = 'library';
-  } else {
-    fileArgs.push(arg);
-  }
-}
+const fileArgs = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const flags = process.argv.slice(2).filter(a => a.startsWith('--'));
+const jsonOnly = flags.includes('--json');
 
 if (fileArgs.length === 0) {
-  console.log(`Usage: node ${basename(import.meta.url)} [--type=library|service|diagram|auto] <files or glob>`);
-  console.log(`Example: node .agents/skills/visual-explainer/scripts/validate-diagram.mjs --type=auto diagrams/*.html`);
+  console.log(bold('validate-diagram.mjs') + ' — Validate template-based HTML diagrams\n');
+  console.log(`Usage: node ${basename(import.meta.url)} [options] <files or glob>\n`);
+  console.log('Options:');
+  console.log('  --json    Output issues as JSON array (for tooling)\n');
+  console.log('Examples:');
+  console.log('  node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/*.html');
+  console.log('  node .agents/skills/visual-explainer/scripts/validate-diagram.mjs diagrams/my-report.html');
   process.exit(1);
 }
 
@@ -360,98 +518,112 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-function detectType(html) {
-  if (typeFlag !== 'auto') return typeFlag;
-  // Check for service-specific IDs first (since 'overview' is shared)
-  const serviceIds = ['endpoints', 'request-flow', 'middleware'];
-  for (const id of serviceIds) {
-    if (new RegExp(`id=["']${id}["']`, 'i').test(html)) return 'service';
-  }
-  // Check for library-specific IDs
-  const libraryIds = ['architecture', 'components', 'alternatives'];
-  for (const id of libraryIds) {
-    if (new RegExp(`id=["']${id}["']`, 'i').test(html)) return 'library';
-  }
-  return 'diagram';
-}
-
-let passed = 0;
-let failed = 0;
-const fileSummaries = [];
+let totalPassed = 0;
+let totalFailed = 0;
+let totalWarnings = 0;
+const allResults = [];
 
 for (const file of files) {
   let html;
   try {
     html = readFileSync(file, 'utf-8');
   } catch (e) {
-    console.error(red(`✗ ${basename(file)}`));
-    console.error(`  Could not read file: ${e.message}`);
-    failed++;
-    fileSummaries.push({ name: basename(file), type: '?', ok: false });
+    console.error(red(`✗ ${basename(file)}`) + ` — Could not read: ${e.message}`);
+    totalFailed++;
+    allResults.push({ file: basename(file), mode: 'unreadable', errors: 1, warnings: 0, issues: [] });
     continue;
   }
 
-  const resolvedType = detectType(html);
+  // Detect mode: template-based (has const DATA) or legacy
+  const jsonStr = extractData(html);
+  const isTemplate = jsonStr !== null;
 
-  // Base checks (all diagram types)
-  const allIssues = [
-    ...checkBaseCSS(html),
-    ...checkDarkTheme(html),
-    ...checkNoNodeCSS(html),
-    ...checkVeAnimateClass(html),
-    ...checkFocusOverlay(html),
-    ...checkMermaidInner(html),
+  if (!isTemplate) {
+    // Legacy diagram — just report that it's not template-based
+    console.log(dim(`⊘ ${basename(file)}`) + dim(' [legacy — not template-based, skipping]'));
+    allResults.push({ file: basename(file), mode: 'legacy', errors: 0, warnings: 0, issues: [] });
+    continue;
+  }
+
+  // Parse JSON
+  let data;
+  try {
+    data = JSON.parse(jsonStr);
+  } catch (e) {
+    console.log(red(`✗ ${basename(file)}`) + dim(' [template]'));
+    const parseMsg = `Invalid JSON in DATA object: ${e.message}`;
+    console.log(formatIssue({ level: 'error', path: 'DATA', msg: parseMsg }));
+    totalFailed++;
+    allResults.push({ file: basename(file), mode: 'template', errors: 1, warnings: 0, issues: [{ level: 'error', path: 'DATA', msg: parseMsg }] });
+    continue;
+  }
+
+  // Validate DATA payload + template integrity
+  const issues = [
+    ...validateData(data),
+    ...validateTemplate(html),
   ];
 
-  // Library-specific checks
-  if (resolvedType === 'library') {
-    allIssues.push(
-      ...checkRequiredSections(html, LIBRARY_SECTION_IDS),
-      ...checkSidebarTOC(html, LIBRARY_SECTION_IDS),
-      ...checkCSSVariables(html),
-      ...checkMonacoEditor(html),
-      ...checkVSCodeLinks(html),
-      ...checkMermaidZoom(html),
-    );
-  }
+  const errors = issues.filter(i => i.level === 'error');
+  const warnings = issues.filter(i => i.level === 'warn');
 
-  // Service-specific checks
-  if (resolvedType === 'service') {
-    allIssues.push(
-      ...checkRequiredSections(html, SERVICE_SECTION_IDS),
-      ...checkSidebarTOC(html, SERVICE_SECTION_IDS),
-      ...checkCSSVariables(html),
-      ...checkMonacoEditor(html),
-      ...checkVSCodeLinks(html),
-      ...checkMermaidZoom(html),
-      ...checkEndpointsTable(html),
-      ...checkMiddlewarePipeline(html),
-    );
-  }
-
-  if (allIssues.length === 0) {
-    console.log(green(`✓ ${basename(file)}`) + dim(` [${resolvedType}]`));
-    passed++;
-    fileSummaries.push({ name: basename(file), type: resolvedType, ok: true });
+  if (errors.length === 0 && warnings.length === 0) {
+    console.log(green(`✓ ${basename(file)}`) +
+      dim(` [template] `) +
+      dim(`${data.sections.length} sections`) +
+      (data.palette ? dim(` · palette: ${data.palette}`) : ''));
+    totalPassed++;
   } else {
-    console.log(red(`✗ ${basename(file)}`) + dim(` [${resolvedType}]`));
-    for (const issue of allIssues) {
-      console.log(`  ${dim('→')} ${issue}`);
-    }
-    failed++;
-    fileSummaries.push({ name: basename(file), type: resolvedType, ok: false });
+    const icon = errors.length > 0 ? red('✗') : yellow('⚠');
+    const counts = [];
+    if (errors.length > 0) counts.push(red(`${errors.length} error${errors.length > 1 ? 's' : ''}`));
+    if (warnings.length > 0) counts.push(yellow(`${warnings.length} warning${warnings.length > 1 ? 's' : ''}`));
+    console.log(`${icon} ${basename(file)}` + dim(' [template]') + `  ${counts.join(', ')}`);
+
+    // Print errors first, then warnings
+    for (const iss of errors) console.log(formatIssue(iss));
+    for (const iss of warnings) console.log(formatIssue(iss));
+
+    if (errors.length > 0) totalFailed++;
+    else totalPassed++;  // warnings-only still counts as passed
+    totalWarnings += warnings.length;
   }
+
+  allResults.push({
+    file: basename(file),
+    mode: 'template',
+    errors: errors.length,
+    warnings: warnings.length,
+    issues
+  });
 }
 
 // ── Summary ────────────────────────────────────────────────────
 console.log();
 console.log(bold('━━━ Summary ━━━'));
-for (const f of fileSummaries) {
-  const icon = f.ok ? green('✓') : red('✗');
-  console.log(`  ${icon} ${f.name} ${dim(`[${f.type}]`)}`);
+for (const r of allResults) {
+  if (r.mode === 'legacy') {
+    console.log(`  ${dim('⊘')} ${r.file} ${dim('[legacy]')}`);
+  } else if (r.mode === 'unreadable') {
+    console.log(`  ${red('✗')} ${r.file} ${dim('[unreadable]')}`);
+  } else if (r.errors === 0 && r.warnings === 0) {
+    console.log(`  ${green('✓')} ${r.file}`);
+  } else if (r.errors === 0) {
+    console.log(`  ${yellow('⚠')} ${r.file} ${yellow(`${r.warnings} warning${r.warnings > 1 ? 's' : ''}`)}`);
+  } else {
+    console.log(`  ${red('✗')} ${r.file} ${red(`${r.errors} error${r.errors > 1 ? 's' : ''}`)}${r.warnings > 0 ? ` ${yellow(`${r.warnings} warning${r.warnings > 1 ? 's' : ''}`)}` : ''}`);
+  }
 }
 console.log();
-if (passed > 0) console.log(green(`✓ ${passed} passed`));
-if (failed > 0) console.log(red(`✗ ${failed} failed`));
+if (totalPassed > 0)   console.log(green(`✓ ${totalPassed} passed`));
+if (totalFailed > 0)   console.log(red(`✗ ${totalFailed} failed`));
+if (totalWarnings > 0) console.log(yellow(`⚠ ${totalWarnings} warning${totalWarnings > 1 ? 's' : ''}`));
+const legacy = allResults.filter(r => r.mode === 'legacy').length;
+if (legacy > 0) console.log(dim(`⊘ ${legacy} legacy (skipped)`));
 
-process.exit(failed > 0 ? 1 : 0);
+// JSON output for tooling
+if (jsonOnly) {
+  console.log('\n' + JSON.stringify(allResults, null, 2));
+}
+
+process.exit(totalFailed > 0 ? 1 : 0);
